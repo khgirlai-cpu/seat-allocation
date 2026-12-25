@@ -335,6 +335,37 @@ tr:hover td { background: #EEF0F8; }
 .sep { height: 1px; background: var(--border); margin: 20px 0; }
 .empty-state { text-align: center; padding: 40px; color: var(--text3); font-size: 13px; }
 .empty-icon { font-size: 36px; margin-bottom: 10px; }
+
+/* ── 학기용 / 방학용 전환 ── */
+.mode-bar { background: var(--surface); padding: 12px 24px 4px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mode-switch { display: inline-flex; background: var(--surface3); border-radius: 10px; padding: 4px; gap: 4px; }
+.mode-btn { border: none; background: transparent; color: var(--text2); font: inherit; font-weight: 700; font-size: 14px; padding: 8px 22px; border-radius: 7px; cursor: pointer; }
+.mode-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.mode-btn:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+.mode-desc { font-size: 12px; color: var(--text2); }
+.vac-only { display: none; }
+body.mode-vac .vac-only { display: block; }
+body.mode-vac .sem-only { display: none; }
+.vac-tt th, .vac-tt td, .vac-heat td, .vac-heat th { text-align: center; }
+.vac-heat td { font-family: 'DM Mono', monospace; font-weight: 700; }
+.vac-radio { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--rs); margin-bottom: 8px; cursor: pointer; }
+.vac-radio:has(input:checked) { border-color: var(--accent); background: var(--accent-l); }
+.vac-radio input { margin-top: 4px; }
+.vac-radio small { display: block; color: var(--text2); font-size: 12px; }
+.vac-man { border: 1px solid var(--border); border-radius: var(--rs); padding: 12px; margin-bottom: 10px; }
+.vac-man-top { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.vac-man-top input, .vac-man-top select { width: 120px; }
+.vac-man-top select { width: 160px; }
+.vac-slots { border-collapse: separate; border-spacing: 3px; width: auto; }
+.vac-slots th, .vac-slots td { padding: 0 4px; border: none; background: none !important; text-align: center; }
+.vac-slot { width: 44px; height: 28px; border: 1px solid var(--border2); border-radius: 6px; background: #fff; cursor: pointer; color: var(--accent2); font-weight: 700; }
+.vac-slot[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.vac-filter { display: grid; grid-template-columns: repeat(6, max-content); gap: 5px; overflow-x: auto; max-width: 100%; }
+#map-filter > .btn { align-self: flex-start; }
+body.mode-vac [id^="map-tab-"].active { background: var(--accent-l); border-color: var(--accent); color: var(--accent2); }
+#map-filter .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+body:not(.mode-vac) #map-filter .btn.active { background: transparent; color: var(--text2); border-color: var(--border2); }
+@media(max-width: 640px) { .mode-bar { padding: 10px 14px 4px; } .mode-switch { width: 100%; } .mode-btn { flex: 1; } }
 </style>
 </head>
 <body>
@@ -353,6 +384,14 @@ tr:hover td { background: #EEF0F8; }
   </div>
 </header>
 
+<div class="mode-bar">
+  <div class="mode-switch" role="group" aria-label="운영 기간 선택">
+    <button class="mode-btn" id="mode-sem" aria-pressed="true" onclick="setMode('sem')">학기용</button>
+    <button class="mode-btn" id="mode-vac" aria-pressed="false" onclick="setMode('vac')">방학용</button>
+  </div>
+  <span class="mode-desc" id="mode-desc">하루 3타임 (오후, 야간1, 야간2) · 전 학년</span>
+</div>
+
 <nav class="tab-nav">
   <button class="tnav-btn active" onclick="goTab(0)" id="tn0"><span class="tnav-dot"></span>학습 공간 설정</button>
   <button class="tnav-btn" onclick="goTab(1)" id="tn1"><span class="tnav-dot"></span>학생 명단 입력</button>
@@ -365,6 +404,36 @@ tr:hover td { background: #EEF0F8; }
 
 <!-- ══ TAB 0: 공간 설정 ══ -->
 <div class="pane active" id="tab0">
+  <div class="vac-only">
+    <div class="card">
+      <div class="card-title">겨울방학 자율학습 시간표 (월~금)</div>
+      <div class="table-wrap"><table class="vac-tt" id="vac-timetable"></table></div>
+    </div>
+    <div class="card">
+      <div class="card-title">방학 중 사용하는 학습실</div>
+      <div class="space-grid" id="vac-spaces"></div>
+      <div style="font-size:12px;color:var(--text2);margin-top:10px;">사용할 좌석 번호를 바꿀 수 있어요. 예: 1-25 또는 1-20, 26-30</div>
+    </div>
+    <div class="card">
+      <div class="card-title">좌석 사용 방식</div>
+      <label class="vac-radio"><input type="radio" name="vac-share" value="single" checked onchange="vacShare=false">
+        <span><strong>1인 1석</strong><small>한 자리를 한 학생만 사용합니다. 신청한 모든 타임에 같은 자리에 앉아요.</small></span></label>
+      <label class="vac-radio"><input type="radio" name="vac-share" value="share" onchange="vacShare=true">
+        <span><strong>자리가 부족하면 함께 사용</strong><small>먼저 1인 1석으로 배치하고, 남은 학생은 신청 타임이 겹치지 않는 자리에 배치합니다.</small></span></label>
+      <div style="font-size:12px;color:var(--text2);">바꾼 뒤에는 "배치 실행"을 다시 눌러 주세요.</div>
+    </div>
+    <div class="card" style="background:var(--accent-l);border-color:rgba(91,110,245,.2);">
+      <div style="font-size:13px;color:var(--accent2);line-height:1.8;">
+        <strong>방학 배치 순서</strong><br>
+        1. <strong>2학년(예비 고3)</strong> 먼저, 그다음 1학년(예비 고2)<br>
+        2. 같은 학년은 <strong>신청 타임이 많은 학생</strong>부터, 타임 수가 같으면 학번 순서<br>
+        3. <strong>선호 장소</strong>에 자리가 있으면 선호 장소, 없으면 다른 학습실<br>
+        4. 선호 장소를 적지 않은 학생은 양현재부터 배치
+      </div>
+    </div>
+    <button class="btn btn-primary btn-lg" onclick="goTab(1)" style="width:100%;justify-content:center;">다음: 학생 명단 입력 →</button>
+  </div>
+  <div class="sem-only">
   <div class="card">
     <div class="card-title">A그룹 — 기본 학습실 (전학년)</div>
     <div class="space-grid" id="a-spaces"></div>
@@ -390,10 +459,54 @@ tr:hover td { background: #EEF0F8; }
     </div>
   </div>
   <button class="btn btn-primary btn-lg" onclick="goTab(1)" style="width:100%;">다음 — 학생 명단 입력 →</button>
+  </div>
 </div>
 
 <!-- ══ TAB 1: 명단 입력 ══ -->
 <div class="pane" id="tab1">
+  <div class="vac-only">
+    <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+      <button class="btn btn-primary" id="vim-upload" onclick="vacSwitchInput('upload')">📊 엑셀 업로드</button>
+      <button class="btn btn-outline" id="vim-manual" onclick="vacSwitchInput('manual')">✏️ 직접 입력</button>
+      <button class="btn btn-outline" id="vim-sample" onclick="vacSwitchInput('sample')">🧪 샘플 데이터</button>
+    </div>
+    <div id="vinp-upload">
+      <div class="hint">
+        <strong>방학 신청 엑셀을 그대로 올려 주세요.</strong><br>
+        열: 학번 | 이름 | 학년 | 선호장소 | 월 오전1 | 월 오전2 | 월 오후1 … 금 야간2 (신청한 칸에 O)<br>
+        맨 위 안내 문구는 자동으로 건너뛰고, <strong>노란색 예시 줄</strong>은 배치에서 뺍니다.
+      </div>
+      <div class="drop-zone" id="vac-drop-zone" onclick="document.getElementById('vac-file-inp').click()">
+        <input type="file" id="vac-file-inp" accept=".csv,.xlsx,.xls" onclick="event.stopPropagation()" onchange="vacHandleFile(this.files[0]);this.value=''">
+        <div class="drop-icon">📂</div>
+        <div class="drop-title">방학 신청 엑셀 / CSV 파일 선택</div>
+        <div class="drop-sub">클릭하거나 드래그하세요 · .xlsx .csv 지원</div>
+      </div>
+      <div id="vac-upload-preview"></div>
+    </div>
+    <div id="vinp-manual" style="display:none;">
+      <div class="card">
+        <div class="card-title">학생 명단 <span id="vac-manual-cnt" class="cnt-badge">0</span></div>
+        <div id="vac-manual-list"></div>
+        <button class="btn btn-outline" style="font-size:12px;" onclick="vacAddManual()">+ 학생 추가</button>
+      </div>
+    </div>
+    <div id="vinp-sample" style="display:none;">
+      <div class="card">
+        <div class="card-title">샘플 데이터: 가상 학생 20명</div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>학번</th><th>이름</th><th>학년</th><th>선호 장소</th><th>신청 타임</th></tr></thead>
+          <tbody id="vac-sample-tbody"></tbody>
+        </table></div>
+        <button class="btn btn-green btn-lg" style="margin-top:14px;width:100%;justify-content:center;" onclick="vacLoadSample()">이 명단으로 배치 실행 →</button>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:16px;">
+      <button class="btn btn-outline" onclick="goTab(0)" style="flex:1;justify-content:center;">← 이전</button>
+      <button class="btn btn-primary" onclick="runAlloc()" style="flex:2;justify-content:center;">배치 실행 →</button>
+    </div>
+  </div>
+  <div class="sem-only">
   <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
     <button class="btn btn-primary" id="im-upload" onclick="switchInput('upload')">📊 엑셀 업로드</button>
     <button class="btn btn-outline" id="im-manual" onclick="switchInput('manual')">✏️ 직접 입력</button>
@@ -450,11 +563,13 @@ tr:hover td { background: #EEF0F8; }
     <button class="btn btn-outline" onclick="goTab(0)" style="flex:1;">← 이전</button>
     <button class="btn btn-primary" onclick="tryRun()" style="flex:2;justify-content:center;">배치 실행 →</button>
   </div>
+  </div>
 </div>
 
 <!-- ══ TAB 2: 결과 ══ -->
 <div class="pane" id="tab2">
-  <div id="result-area">
+  <div id="vac-result-area" class="vac-only"></div>
+  <div id="result-area" class="sem-only">
     <div class="empty-state">
       <div class="empty-icon">⚙️</div>
       <div>학생 명단을 입력하고 배치를 실행해주세요.</div>
@@ -464,7 +579,8 @@ tr:hover td { background: #EEF0F8; }
 
 <!-- ══ TAB 3: 대시보드 ══ -->
 <div class="pane" id="tab3">
-  <div id="dashboard-area">
+  <div id="vac-dashboard-area" class="vac-only"></div>
+  <div id="dashboard-area" class="sem-only">
     <div class="empty-state">
       <div class="empty-icon">📊</div>
       <div>배치를 실행하면 대시보드가 생성됩니다.</div>
@@ -492,6 +608,7 @@ tr:hover td { background: #EEF0F8; }
 /* ══════════════════════════════
    데이터
 ══════════════════════════════ */
+let mode = 'sem'; // 'sem' 학기용 | 'vac' 방학용
 let spaces = [
   {id:1, name:'양현재', cap:85, group:'A'},
   {id:2, name:'스터디카페', cap:30, group:'A'},
@@ -1017,6 +1134,7 @@ function allocStudyCafe(candidates, sorted) {
    메인 배치 함수
 ══════════════════════════════ */
 function runAlloc() {
+  if(mode==='vac') return vacRun();
   const valid = students.filter(s=>s.name.trim());
   if(!valid.length){alert('학생 명단을 먼저 입력해주세요.');return;}
 
@@ -1540,6 +1658,7 @@ function renderDashboard({roomAssign, unassigned, valid, total}) {
    엑셀 내보내기
 ══════════════════════════════ */
 function exportResult() {
+  if(mode==='vac') return vacExport();
   if(!lastResult){alert('먼저 배치를 실행해주세요.');return;}
   const {roomAssign, unassigned, detail} = lastResult;
   const wb = XLSX.utils.book_new();
@@ -1770,6 +1889,7 @@ function exportResult() {
    초기화
 ══════════════════════════════ */
 function resetAll() {
+  if(mode==='vac') return vacReset();
   if(!confirm('모든 데이터를 초기화할까요?'))return;
   students=[];manSid=0;lastResult=null;
   document.getElementById('manual-tbody').innerHTML='';
@@ -1831,14 +1951,14 @@ function renderSeatMap() {
   if(!lastResult) return;
 
   const {roomAssign} = lastResult;
-  const DAYS=['월','화','수','목','금'], TIMES=['오후','야간1','야간2'];
+  const DAYS=['월','화','수','목','금'], TIMES=mode==='vac'?VAC_TIMES:['오후','야간1','야간2'];
   const allSlots = DAYS.flatMap(d=>TIMES.map(t=>d+'-'+t));
 
   // 슬롯 필터 UI
   const filterDiv = document.getElementById('map-filter');
   filterDiv.innerHTML = `
     <button class="btn btn-outline btn-sm ${mapSlotFilter==='all'?'active':''}" onclick="setMapFilter('all')">전체</button>
-    ${allSlots.map(sl=>`<button class="btn btn-outline btn-sm ${mapSlotFilter===sl?'active':''}" onclick="setMapFilter('${sl}')">${sl}</button>`).join('')}
+    ${mode==='vac'?'<div class="vac-filter">':''}${allSlots.map(sl=>`<button class="btn btn-outline btn-sm ${mapSlotFilter===sl?'active':''}" onclick="setMapFilter('${sl}')">${mode==='vac'?sl.replace('-',' '):sl}</button>`).join('')}${mode==='vac'?'</div>':''}
   `;
 
   // 좌석→학생 맵 생성
@@ -1869,7 +1989,7 @@ function renderSeatMap() {
   let html = `<div style="overflow-x:auto;padding-bottom:8px;">`;
 
   if(currentMapRoom==='yh') {
-    html += `<div class="map-section-label">양현재 (85석) — 1,2,3학년 전학년</div>`;
+    html += `<div class="map-section-label">${mode==='vac'?`양현재 (${lastResult.caps['양현재']}석)`:'양현재 (85석) — 1,2,3학년 전학년'}</div>`;
     html += `<div style="display:flex;gap:3px;flex-direction:column;">`;
 
     layout.forEach((row, ri)=>{
@@ -1914,7 +2034,7 @@ function renderSeatMap() {
     scMainRows.forEach(row=>{
       if(row.length===1 && typeof row[0]==='string') {
         if(row[0].startsWith('SC_LABEL:'))
-          html += `<div class="map-section-label">${row[0].replace('SC_LABEL:','')}</div>`;
+          html += `<div class="map-section-label">${mode==='vac'?row[0].match(/\d+~\d+번/)[0]:row[0].replace('SC_LABEL:','')}</div>`;
         return;
       }
       html += `<div class="seat-map-row" style="margin-bottom:4px;">`;
@@ -1936,9 +2056,9 @@ function renderSeatMap() {
   // 범례
   document.getElementById('map-legend').innerHTML = `
     <span style="font-size:11px;color:var(--text2);">범례:</span>
-    <span class="legend-dot" style="background:#DCF5E8;border:1px solid #A8DDB8;"></span><span style="font-size:11px;">1학년</span>
-    <span class="legend-dot" style="background:#FFF8DC;border:1px solid #E8D890;"></span><span style="font-size:11px;">2학년</span>
-    <span class="legend-dot" style="background:#FFE8E8;border:1px solid #E8B0B0;"></span><span style="font-size:11px;">3학년</span>
+    <span class="legend-dot" style="background:#DCF5E8;border:1px solid #A8DDB8;"></span><span style="font-size:11px;">${mode==='vac'?vacGradeName(1):'1학년'}</span>
+    <span class="legend-dot" style="background:#FFF8DC;border:1px solid #E8D890;"></span><span style="font-size:11px;">${mode==='vac'?vacGradeName(2):'2학년'}</span>
+    ${mode==='vac'?'':'<span class="legend-dot" style="background:#FFE8E8;border:1px solid #E8B0B0;"></span><span style="font-size:11px;">3학년</span>'}
     <span class="legend-dot" style="background:#E8F0FF;border:1px solid #9AB0E8;"></span><span style="font-size:11px;">쉐어</span>
     <span class="legend-dot" style="background:#F0F2F8;border:1px solid #D8DCE8;"></span><span style="font-size:11px;">빈 자리</span>
   `;
@@ -1957,7 +2077,7 @@ function makeSeatCell(seatNum, seatStudentMap) {
   if(filtered.length===0) {
     return `<div class="seat-cell seat-empty" onclick="seatClick(${seatNum})">
       <span class="seat-num">${seatNum}</span>
-      <span style="font-size:9px;margin-top:1px;opacity:.3;">비어있음</span>
+      <span style="font-size:9px;margin-top:1px;opacity:.3;">${mode==='vac'&&!lastResult.usable[currentMapRoom==='yh'?'양현재':'스터디카페'].has(seatNum)?'미사용':'비어있음'}</span>
     </div>`;
   }
 
@@ -1969,7 +2089,7 @@ function makeSeatCell(seatNum, seatStudentMap) {
   const rep = filtered[0].stu;
   const gradeClass = isShared ? 'seat-shared' : `seat-grade${rep.grade}`;
   const names = [...new Set(filtered.map(o=>o.stu.name))];
-  const nameStr = names.join(' ');
+  const nameStr = mode==='vac' ? names.map(esc).join(' ') : names.join(' ');
 
   const gradeStr = isShared
     ? [...new Set(filtered.map(o=>o.stu.grade+'학년'))].join('·')
@@ -1980,7 +2100,7 @@ function makeSeatCell(seatNum, seatStudentMap) {
       const stuOccs = occupants.filter(o=>o.stu.name===n);
       return n + '(' + stuOccs.map(o=>o.slot).join(',') + ')';
     })
-  ).replace(/"/g,"'");
+  ).replace(/"/g,"'").replace(/[<>&]/g,'');
 
   return `<div class="seat-cell ${gradeClass}" onclick="seatClick(${seatNum})"
     data-info='${dataStr}' data-seatnum="${seatNum}">
@@ -2028,7 +2148,7 @@ function seatClick(seatNum) {
     byName[stu.name].slots.push(slot);
   });
 
-  const DAYS=['월','화','수','목','금'], TIMES=['오후','야간1','야간2'];
+  const DAYS=['월','화','수','목','금'], TIMES=mode==='vac'?VAC_TIMES:['오후','야간1','야간2'];
   const slotOrder = DAYS.flatMap(d=>TIMES.map(t=>d+'-'+t));
   let msg = `📍 ${seatNum}번 자리\n${'─'.repeat(20)}\n`;
   Object.values(byName).forEach(({stu, slots})=>{
@@ -2075,9 +2195,9 @@ function downloadSeatMap() {
   </head><body>
   <h2>📍 ${roomName} 좌석 배치도</h2>
   <div class="legend">
-    <span><span class="ldot" style="background:#DCF5E8;border:1px solid #A8DDB8;"></span>1학년</span>
-    <span><span class="ldot" style="background:#FFF8DC;border:1px solid #E8D890;"></span>2학년</span>
-    <span><span class="ldot" style="background:#FFE8E8;border:1px solid #E8B0B0;"></span>3학년</span>
+    <span><span class="ldot" style="background:#DCF5E8;border:1px solid #A8DDB8;"></span>${mode==='vac'?vacGradeName(1):'1학년'}</span>
+    <span><span class="ldot" style="background:#FFF8DC;border:1px solid #E8D890;"></span>${mode==='vac'?vacGradeName(2):'2학년'}</span>
+    ${mode==='vac'?'':'<span><span class="ldot" style="background:#FFE8E8;border:1px solid #E8B0B0;"></span>3학년</span>'}
     <span><span class="ldot" style="background:#E8F0FF;border:1px solid #9AB0E8;"></span>쉐어</span>
     <span><span class="ldot" style="background:#F0F2F8;border:1px solid #D8DCE8;"></span>빈 자리</span>
   </div>
@@ -2096,6 +2216,575 @@ dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');ha
 
 /* 초기 렌더 */
 renderSpaces();
+
+/* ══════════════════════════════════════════════
+   방학용
+   ─ 하루 6타임 × 월~금, 1·2학년(예비 고2·고3)
+   ─ 양현재·스터디카페만 사용
+   학기용과 명단·결과·공간 설정을 따로 보관한다.
+══════════════════════════════════════════════ */
+const VAC_YEAR = 2027; // 예비 학년 기준 연도
+const VAC_DAYS = ['월','화','수','목','금'];
+const VAC_PERIODS = [
+  {name:'오전1', time:'08:10~10:00', min:110},
+  {name:'오전2', time:'10:10~12:00', min:110},
+  {name:'오후1', time:'13:20~15:10', min:110},
+  {name:'오후2', time:'15:20~17:10', min:110},
+  {name:'야간1', time:'18:30~20:10', min:100},
+  {name:'야간2', time:'20:20~22:00', min:100},
+];
+const VAC_TIMES = VAC_PERIODS.map(p=>p.name);
+const VAC_SLOTS = VAC_DAYS.flatMap(d=>VAC_TIMES.map(t=>d+'-'+t));
+const VAC_MAX_SEAT = {'양현재':85, '스터디카페':30};
+const VAC_EMPTY = {
+  result:'<div class="empty-state"><div class="empty-icon">⚙️</div><div>학생 명단을 입력하고 배치를 실행해주세요.</div></div>',
+  dash:'<div class="empty-state"><div class="empty-icon">📊</div><div>배치를 실행하면 대시보드가 생성됩니다.</div></div>',
+  map:'<div class="empty-state"><div class="empty-icon">🪑</div><div>배치를 실행하면 좌석 배치도가 표시됩니다.</div></div>',
+};
+
+let vacShare = false;      // false: 1인 1석, true: 부족하면 함께 사용
+let vacFileInfo = null;    // 업로드 안내 {fileName, sheets, warnings}
+let vacSampleData = null;
+
+const modeStore = {
+  vac: {students:[], lastResult:null, spaces:[
+    {id:1, name:'양현재', group:'A', seatText:'1-85', cap:85},
+    {id:2, name:'스터디카페', group:'A', seatText:'1-25', cap:25},
+  ]},
+};
+
+function esc(v) {
+  return String(v??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function vacGradeName(g) {
+  return g===1||g===2 ? `${g}학년(예비 고${g+1})` : (g ? g+'학년' : '학년 미입력');
+}
+function vacGradeTag(g) { return `<span class="tag tag-${g||3}">${vacGradeName(g)}</span>`; }
+
+/* ── 모드 전환 ── */
+function setMode(next) {
+  if(next===mode) return;
+  modeStore[mode] = {students, lastResult, spaces};
+  mode = next;
+  ({students, lastResult, spaces} = modeStore[mode]);
+  mapSlotFilter = 'all';
+  applyMode();
+  try { localStorage.setItem('seatMode', mode); } catch(e) {}
+}
+function applyMode() {
+  const vac = mode==='vac';
+  document.body.classList.toggle('mode-vac', vac);
+  document.getElementById('mode-sem').setAttribute('aria-pressed', String(!vac));
+  document.getElementById('mode-vac').setAttribute('aria-pressed', String(vac));
+  document.getElementById('mode-desc').textContent = vac
+    ? '하루 6타임 · 양현재, 스터디카페 · 1·2학년'
+    : '하루 3타임 (오후, 야간1, 야간2) · 전 학년';
+  vacRefreshMap();
+}
+function vacRefreshMap() {
+  if(lastResult) return renderSeatMap();
+  document.getElementById('map-filter').innerHTML = '';
+  document.getElementById('map-legend').innerHTML = '';
+  document.getElementById('seat-map-area').innerHTML = VAC_EMPTY.map;
+}
+
+/* ── 공간 설정 ── */
+// "1-20, 26-30" → [1..20, 26..30]. 잘못된 입력이면 null
+function vacParseSeats(text, max) {
+  const out = new Set();
+  for(const part of String(text).split(',').map(s=>s.trim()).filter(Boolean)) {
+    const m = part.match(/^(\d+)(?:\s*[-~]\s*(\d+))?$/);
+    if(!m) return null;
+    const a = +m[1], b = +(m[2]||m[1]);
+    if(a<1 || b<a || b>max) return null;
+    for(let n=a; n<=b; n++) out.add(n);
+  }
+  return out.size ? [...out].sort((a,b)=>a-b) : null;
+}
+function vacSeats(sp) { return vacParseSeats(sp.seatText, VAC_MAX_SEAT[sp.name]) || []; }
+function vacRenderSettings() {
+  document.getElementById('vac-timetable').innerHTML =
+    '<tr><th>타임</th><th>시간</th><th>길이</th></tr>' +
+    VAC_PERIODS.map(p=>`<tr><td><strong>${p.name}</strong></td><td>${p.time}</td><td>${p.min}분</td></tr>`).join('');
+  document.getElementById('vac-spaces').innerHTML = modeStore.vac.spaces.map(sp=>`
+    <div class="space-item">
+      <div class="space-item-name"><span>${sp.name}</span><span class="space-badge badge-a" id="vac-cap-${sp.id}">${sp.cap}석</span></div>
+      <label style="font-size:11px;color:var(--text2);">사용할 좌석 번호
+        <input type="text" value="${esc(sp.seatText)}" oninput="vacSetSeats(${sp.id},this.value)"></label>
+    </div>`).join('');
+}
+function vacSetSeats(id, text) {
+  const sp = spaces.find(s=>s.id===id);
+  const seats = vacParseSeats(text, VAC_MAX_SEAT[sp.name]);
+  sp.seatText = text;
+  sp.cap = seats ? seats.length : 0;
+  const badge = document.getElementById('vac-cap-'+id);
+  badge.textContent = seats ? seats.length+'석' : `1~${VAC_MAX_SEAT[sp.name]} 사이로 입력`;
+  badge.className = 'space-badge ' + (seats ? 'badge-a' : 'tag-fail');
+}
+
+/* ── 입력 방식 ── */
+function vacSwitchInput(m) {
+  ['upload','manual','sample'].forEach(t=>{
+    document.getElementById('vinp-'+t).style.display = t===m?'':'none';
+    document.getElementById('vim-'+t).className = 'btn ' + (t===m?'btn-primary':'btn-outline');
+  });
+  if(m==='sample') vacRenderSample();
+}
+
+/* ── 엑셀 읽기 ── */
+const VAC_YES = new Set(['o','ㅇ','○','◯','〇','●','◎','⭕','y','yes','1','true','참','v','✓','✔','신청']);
+const VAC_NO  = new Set(['','x','×','✕','-','n','no','false','거짓','미신청']);
+
+function vacParseGrade(raw) {
+  const s = String(raw||'').replace(/\s/g,'');
+  let m = s.match(/([1-3])학년/);
+  if(m && !s.startsWith('예비')) return +m[1];
+  m = s.match(/예비고?([23])/);
+  if(m) return +m[1]-1;          // 예비 고2 → 현재 1학년
+  m = s.match(/^고?([1-3])$/);
+  return m ? +m[1] : 0;
+}
+function vacParsePref(raw) {
+  const s = String(raw||'').replace(/\s/g,'');
+  const yh = s.includes('양현'), sc = /스터디|스카|카페/.test(s);
+  if(yh && sc) return s.indexOf('양현') < s.search(/스터디|스카|카페/) ? '양현재' : '스터디카페';
+  return yh ? '양현재' : sc ? '스터디카페' : '';
+}
+function vacIsYellow(cell) {
+  const s = cell && cell.s;
+  if(!s || s.patternType!=='solid' || !s.fgColor || !s.fgColor.rgb) return false;
+  const hex = s.fgColor.rgb.slice(-6);
+  const [r,g,b] = [0,2,4].map(i=>parseInt(hex.slice(i,i+2),16));
+  const max = Math.max(r,g,b), min = Math.min(r,g,b);
+  if(max<180 || (max-min)/max<0.12 || max!==r && max!==g) return false;
+  const hue = max===r ? 60*(g-b)/(max-min) : 60*(2+(b-r)/(max-min));
+  return hue>=43 && hue<=68;
+}
+function vacHandleFile(file) {
+  if(!file) return;
+  const isCsv = file.name.toLowerCase().endsWith('.csv');
+  const reader = new FileReader();
+  reader.onload = e=>{
+    try {
+      let wb;
+      if(isCsv) {
+        // 한글 엑셀이 저장한 CSV는 UTF-8이 아니라 EUC-KR(CP949)인 경우가 많다
+        let text;
+        try { text = new TextDecoder('utf-8',{fatal:true}).decode(e.target.result); }
+        catch(err) { text = new TextDecoder('euc-kr').decode(e.target.result); }
+        wb = XLSX.read(text, {type:'string', raw:true});
+      } else {
+        wb = XLSX.read(new Uint8Array(e.target.result), {type:'array', cellStyles:true});
+      }
+      vacReadWorkbook(wb, file.name);
+    } catch(err) {
+      console.error(err);
+      alert('파일을 읽지 못했어요. 암호가 걸려 있거나 엑셀 파일이 아닌지 확인해주세요.');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+function vacReadWorkbook(wb, fileName) {
+  const found = [], sheets = [], warnings = [], oddMarks = new Map();
+  let missingSlots = [];
+  wb.SheetNames.forEach(sheetName=>{
+    const ws = wb.Sheets[sheetName];
+    if(!ws || !ws['!ref']) return;
+    const range = XLSX.utils.decode_range(ws['!ref']);
+    const cellAt = (r,c)=>ws[XLSX.utils.encode_cell({r,c})];
+    const textAt = (r,c)=>{
+      const cell = c>=0 && cellAt(r,c);
+      return cell && cell.v!=null ? String(cell.w ?? cell.v).trim() : '';
+    };
+
+    // 제목 줄이 위에 있을 수 있으므로 '이름'과 타임 열이 함께 있는 줄을 헤더로 본다
+    let head = null;
+    for(let r=range.s.r; r<=Math.min(range.e.r, range.s.r+15) && !head; r++) {
+      const h = {row:r, slots:[], name:-1, grade:-1, pref:-1, id:-1};
+      for(let c=range.s.c; c<=range.e.c; c++) {
+        const t = textAt(r,c).replace(/\s/g,'');
+        const m = t.match(/^([월화수목금])(?:요일)?[-_·]?(오전|오후|야간)[-_·]?([12])/);
+        if(m) h.slots.push({c, slot:`${m[1]}-${m[2]}${m[3]}`});
+        else if(h.name<0 && /이름|성명/.test(t)) h.name = c;
+        else if(h.grade<0 && t.includes('학년')) h.grade = c;
+        else if(h.pref<0 && t.includes('선호')) h.pref = c;
+        else if(h.id<0 && t.includes('학번')) h.id = c;
+      }
+      if(h.name>=0 && h.slots.length) head = h;
+    }
+    if(!head) return;
+
+    const rows = [];
+    for(let r=head.row+1; r<=range.e.r; r++) {
+      const name = textAt(r, head.name);
+      if(!name) continue;
+      const slots = [];
+      head.slots.forEach(({c,slot})=>{
+        const v = textAt(r,c).toLowerCase().replace(/\s/g,'');
+        if(VAC_YES.has(v)) { if(!slots.includes(slot)) slots.push(slot); }
+        else if(!VAC_NO.has(v)) oddMarks.set(v, (oddMarks.get(v)||0)+1);
+      });
+      const yellow = vacIsYellow(cellAt(r,head.name)) || (head.id>=0 && vacIsYellow(cellAt(r,head.id)));
+      rows.push({studentId:textAt(r,head.id), name, grade:vacParseGrade(textAt(r,head.grade)),
+        pref:vacParsePref(textAt(r,head.pref)), slots, times:slots.length, yellow, note:'', include:true, src:'excel'});
+    }
+    if(!rows.length) return;
+
+    // 절반 넘게 노란색이면 예시 표시가 아니라 명단 서식으로 본다
+    const yellowCnt = rows.filter(s=>s.yellow).length;
+    const yellowIsExample = yellowCnt>0 && (yellowCnt<=rows.length/2 || rows.length===1);
+    if(yellowCnt && !yellowIsExample) warnings.push(`"${sheetName}" 시트는 노란색 줄이 절반을 넘어 예시로 보지 않았어요. 예시 줄이 있으면 체크를 해제해주세요.`);
+    rows.forEach(s=>{
+      if((s.yellow && yellowIsExample) || /예시/.test(s.name+s.studentId)) { s.note='예시'; s.include=false; }
+    });
+    const missing = VAC_SLOTS.filter(sl=>!head.slots.some(x=>x.slot===sl));
+    missingSlots = missingSlots.concat(missing);
+    sheets.push(sheetName);
+    found.push(...rows);
+  });
+
+  if(!found.length) {
+    alert('방학 신청 명단을 찾지 못했어요. "이름" 열과 "월 오전1" 같은 타임 열이 있는지 확인해주세요.');
+    return;
+  }
+
+  // 같은 학생이 두 번 있으면 마지막 줄만 사용
+  const last = new Map();
+  found.forEach(s=>{
+    if(!s.include || !s.studentId) return;
+    const key = s.studentId+'/'+s.name;
+    if(last.has(key)) { last.get(key).include=false; last.get(key).note='중복'; }
+    last.set(key, s);
+  });
+
+  const cnt = note => found.filter(s=>s.note===note).length;
+  if(cnt('예시')) warnings.push(`예시 줄 ${cnt('예시')}개를 배치에서 뺐어요.`);
+  if(cnt('중복')) warnings.push(`같은 학생이 두 번 이상 있어 마지막 줄만 사용해요 (${cnt('중복')}줄 제외).`);
+  if(missingSlots.length) warnings.push(`찾지 못한 타임 열: ${[...new Set(missingSlots)].map(s=>s.replace('-',' ')).join(', ')}`);
+  if(oddMarks.size) warnings.push(`알 수 없는 표시는 신청하지 않은 것으로 처리했어요: ${[...oddMarks].map(([v,n])=>`"${v}" ${n}칸`).join(', ')}`);
+  const badGrade = found.filter(s=>s.include && s.grade!==1 && s.grade!==2).length;
+  if(badGrade) warnings.push(`학년이 1·2학년이 아닌 학생 ${badGrade}명은 배치되지 않아요. 학년을 확인해주세요.`);
+  const noSlot = found.filter(s=>s.include && !s.slots.length).length;
+  if(noSlot) warnings.push(`신청한 타임이 없는 학생 ${noSlot}명은 배치되지 않아요.`);
+
+  students = students.filter(s=>s.src==='manual').concat(found.map(s=>({...s, id:'v'+(manSid++)})));
+  vacFileInfo = {fileName, sheets, warnings};
+  vacRenderPreview();
+}
+function vacRenderPreview() {
+  const box = document.getElementById('vac-upload-preview');
+  const v = students.filter(s=>s.src==='excel');
+  if(!v.length || !vacFileInfo) { box.innerHTML=''; return; }
+  box.innerHTML = `
+    <div class="card" style="margin-top:14px;">
+      <div class="card-title">업로드된 명단 <span class="cnt-badge" id="vac-inc-cnt">${v.filter(s=>s.include).length}명</span></div>
+      <div style="font-size:12px;color:var(--text2);margin-bottom:10px;">${esc(vacFileInfo.fileName)} · 시트: ${vacFileInfo.sheets.map(esc).join(', ')}</div>
+      ${vacFileInfo.warnings.length?`<div class="hint">${vacFileInfo.warnings.map(w=>'• '+esc(w)).join('<br>')}</div>`:''}
+      <div class="table-wrap"><table>
+        <thead><tr><th>배치</th><th>학번</th><th>이름</th><th>학년</th><th>선호 장소</th><th>타임 수</th><th>신청 타임</th></tr></thead>
+        <tbody>${v.map(s=>`<tr>
+          <td><input type="checkbox" aria-label="${esc(s.name)} 배치에 포함" ${s.include?'checked':''} onchange="vacToggle('${s.id}',this.checked)"></td>
+          <td>${esc(s.studentId)||'-'}</td>
+          <td style="font-weight:600;white-space:nowrap;">${esc(s.name)} ${s.note?`<span class="tag tag-2">${s.note}</span>`:''}</td>
+          <td style="white-space:nowrap;">${vacGradeTag(s.grade)}</td>
+          <td style="white-space:nowrap;">${s.pref||'<span style="color:var(--text3)">미지정</span>'}</td>
+          <td style="font-weight:700;color:var(--accent2)">${s.times}</td>
+          <td style="color:var(--text2);min-width:220px;">${vacFmtSlots(s.slots)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>
+    </div>`;
+}
+function vacToggle(id, on) {
+  students.find(s=>s.id===id).include = on;
+  document.getElementById('vac-inc-cnt').textContent = students.filter(s=>s.src==='excel'&&s.include).length+'명';
+}
+function vacFmtSlots(slots) {
+  return VAC_DAYS.map(d=>{
+    const ts = VAC_TIMES.filter(t=>slots.includes(d+'-'+t));
+    return ts.length ? `${d}(${ts.length===6?'전체':ts.join('·')})` : '';
+  }).filter(Boolean).join(', ') || '-';
+}
+
+/* ── 직접 입력 ── */
+function vacAddManual() {
+  students.push({id:'v'+(manSid++), studentId:'', name:'', grade:1, pref:'양현재', slots:[], times:0, include:true, src:'manual'});
+  vacRenderManual();
+}
+function vacRenderManual() {
+  const v = students.filter(s=>s.src==='manual');
+  document.getElementById('vac-manual-list').innerHTML = v.map(s=>`
+    <div class="vac-man">
+      <div class="vac-man-top">
+        <input type="text" placeholder="학번" aria-label="학번" value="${esc(s.studentId)}" oninput="vacUpd('${s.id}','studentId',this.value)">
+        <input type="text" placeholder="이름" aria-label="이름" value="${esc(s.name)}" oninput="vacUpd('${s.id}','name',this.value)">
+        <select aria-label="학년" onchange="vacUpd('${s.id}','grade',+this.value)">
+          ${[1,2].map(g=>`<option value="${g}" ${s.grade===g?'selected':''}>${vacGradeName(g)}</option>`).join('')}</select>
+        <select aria-label="선호 장소" onchange="vacUpd('${s.id}','pref',this.value)">
+          ${['양현재','스터디카페',''].map(p=>`<option value="${p}" ${s.pref===p?'selected':''}>${p||'선호 없음'}</option>`).join('')}</select>
+        <button class="btn btn-outline btn-sm" onclick="vacRemoveManual('${s.id}')">삭제</button>
+      </div>
+      <div class="table-wrap"><table class="vac-slots">
+        <tr><th></th>${VAC_TIMES.map(t=>`<th>${t}</th>`).join('')}</tr>
+        ${VAC_DAYS.map(d=>`<tr><th>${d}</th>${VAC_TIMES.map(t=>{
+          const on = s.slots.includes(d+'-'+t);
+          return `<td><button class="vac-slot" aria-label="${d} ${t}" aria-pressed="${on}" onclick="vacToggleSlot('${s.id}','${d}-${t}',this)">${on?'O':''}</button></td>`;
+        }).join('')}</tr>`).join('')}
+      </table></div>
+    </div>`).join('');
+  vacManualCnt();
+}
+function vacManualCnt() {
+  document.getElementById('vac-manual-cnt').textContent = students.filter(s=>s.src==='manual'&&s.name.trim()).length;
+}
+function vacUpd(id,k,v) { students.find(s=>s.id===id)[k]=v; vacManualCnt(); }
+function vacRemoveManual(id) { students=students.filter(s=>s.id!==id); vacRenderManual(); }
+function vacToggleSlot(id, slot, btn) {
+  const s = students.find(x=>x.id===id);
+  const on = !s.slots.includes(slot);
+  s.slots = on ? [...s.slots, slot] : s.slots.filter(x=>x!==slot);
+  s.times = s.slots.length;
+  btn.setAttribute('aria-pressed', String(on));
+  btn.textContent = on ? 'O' : '';
+}
+
+/* ── 샘플 ── */
+function vacSamples() {
+  if(vacSampleData) return vacSampleData;
+  const names = ['가온','나래','다솜','라온','마루','바다','사랑','아람','자람','차오름','카람','타래','파란','하늘','겨울','누리','도담','로운','미르','보람'];
+  const patterns = [VAC_TIMES, ['오전1','오전2','오후1','오후2'], ['오전1','오전2'], ['오후1','오후2','야간1','야간2'], ['야간1','야간2']];
+  vacSampleData = names.map((name,i)=>{
+    const days = VAC_DAYS.slice(0, 5-(i%4));
+    const slots = days.flatMap(d=>patterns[i%5].map(t=>d+'-'+t));
+    const grade = i%2 ? 1 : 2;
+    return {studentId:`${grade}01${String(i+1).padStart(2,'0')}`, name, grade, pref:i%3===2?'스터디카페':'양현재', slots, times:slots.length};
+  });
+  return vacSampleData;
+}
+function vacRenderSample() {
+  document.getElementById('vac-sample-tbody').innerHTML = vacSamples().map(s=>`<tr>
+    <td>${s.studentId}</td><td style="font-weight:600">${s.name}</td><td>${vacGradeTag(s.grade)}</td><td>${s.pref}</td><td>${vacFmtSlots(s.slots)}</td></tr>`).join('');
+}
+function vacLoadSample() {
+  if(students.some(s=>s.src!=='sample' && s.name.trim()) && !confirm('입력한 명단을 지우고 샘플 명단으로 바꿀까요?')) return;
+  students = vacSamples().map(s=>({...s, id:'v'+(manSid++), include:true, src:'sample'}));
+  vacFileInfo = null;
+  vacRenderPreview(); vacRenderManual();
+  vacRun();
+}
+
+/* ── 배치 ── */
+function vacAllocate(list, rooms, share) {
+  const sorted = [...list].sort((a,b)=>
+    b.grade-a.grade || b.slots.length-a.slots.length ||
+    String(a.studentId).localeCompare(String(b.studentId),'ko',{numeric:true}));
+  const pools = rooms.map(r=>({...r, seats:r.seats.map(n=>({n, occ:{}, users:0}))}));
+  const placed = new Map(); // 학생 id → {room, slotAssign}
+  const order = stu => [...pools].sort((a,b)=>(b.name===stu.pref)-(a.name===stu.pref));
+  const put = (stu, room, seatFor) => {
+    const slotAssign = {}, used = new Set();
+    stu.slots.forEach(sl=>{ const seat=seatFor(sl); seat.occ[sl]=stu.id; slotAssign[sl]=seat.n; used.add(seat); });
+    used.forEach(seat=>seat.users++);
+    placed.set(stu.id, {room:room.name, slotAssign});
+  };
+  const pass = pick => sorted.forEach(stu=>{
+    if(placed.has(stu.id)) return;
+    for(const room of order(stu)) {
+      const seatFor = pick(stu, room);
+      if(seatFor) { put(stu, room, seatFor); return; }
+    }
+  });
+
+  // 1) 혼자 쓰는 자리
+  pass((stu,room)=>{ const s=room.seats.find(x=>!x.users); return s && (()=>s); });
+  if(share) {
+    // 2) 신청 타임이 전혀 겹치지 않는 자리를 함께 사용
+    pass((stu,room)=>{ const s=room.seats.find(x=>stu.slots.every(sl=>!x.occ[sl])); return s && (()=>s); });
+    // 3) 그래도 없으면 타임에 따라 자리를 옮겨 앉음 (모든 타임이 채워질 때만)
+    pass((stu,room)=>{
+      const map = {};
+      for(const sl of stu.slots) {
+        const prev = Object.values(map).find(x=>!x.occ[sl]);
+        const s = prev || room.seats.find(x=>!x.occ[sl]);
+        if(!s) return null;
+        map[sl] = s;
+      }
+      return sl=>map[sl];
+    });
+  }
+  return placed;
+}
+function vacRun() {
+  const bad = spaces.find(sp=>!vacSeats(sp).length);
+  if(bad) { alert(`${bad.name}의 사용할 좌석 번호를 확인해주세요. 1~${VAC_MAX_SEAT[bad.name]} 사이 번호만 쓸 수 있어요.`); goTab(0); return; }
+  const valid = students.filter(s=>s.include && s.name.trim());
+  if(!valid.length) { alert('학생 명단을 먼저 입력해주세요.'); return; }
+
+  const ok = valid.filter(s=>(s.grade===1||s.grade===2) && s.slots.length);
+  const placed = vacAllocate(ok, spaces.map(sp=>({name:sp.name, seats:vacSeats(sp)})), vacShare);
+  const seatUsers = {};
+  placed.forEach((p,id)=>Object.values(p.slotAssign).forEach(n=>{
+    const k=p.room+n; (seatUsers[k]=seatUsers[k]||new Set()).add(id);
+  }));
+
+  const roomAssign = {};
+  spaces.forEach(sp=>{
+    roomAssign[sp.id] = valid.filter(s=>placed.get(s.id)?.room===sp.name).map(s=>{
+      const slotAssign = placed.get(s.id).slotAssign;
+      const seats = [...new Set(Object.values(slotAssign))].sort((a,b)=>a-b);
+      return {...s, slots:[...s.slots], slotAssign, seats, seatNum:+getPrimarySeat(slotAssign), isShared:seats.some(n=>seatUsers[sp.name+n].size>1)};
+    }).sort((a,b)=>a.seatNum-b.seatNum);
+  });
+  const unassigned = valid.filter(s=>!placed.has(s.id)).map(s=>({...s, reason:
+    !(s.grade===1||s.grade===2) ? '학년 확인 필요 (1·2학년만 가능)' : !s.slots.length ? '신청한 타임 없음' : '좌석 부족'}));
+
+  const usable = {}; spaces.forEach(sp=>usable[sp.name]=new Set(vacSeats(sp)));
+  const caps = {}; spaces.forEach(sp=>caps[sp.name]=usable[sp.name].size);
+  lastResult = {roomAssign, unassigned, valid, total:valid.length, share:vacShare, usable, caps};
+  mapSlotFilter = 'all';
+  vacRenderResult(); vacRenderDashboard(); vacRefreshMap();
+  goTab(2);
+}
+function vacSeatLabel(s) {
+  if(s.seats.length===1) return s.seats[0]+'번';
+  return s.seats.map(n=>`${n}번: ${vacFmtSlots(s.slots.filter(sl=>s.slotAssign[sl]===n))}`).join(' / ');
+}
+
+/* ── 결과 ── */
+function vacStat(n, label, color='var(--text)') {
+  return `<div class="dash-stat"><div class="dash-stat-n" style="color:${color}">${n}</div><div class="dash-stat-l">${label}</div></div>`;
+}
+function vacRenderResult() {
+  const {roomAssign, unassigned, total, share, caps} = lastResult;
+  const done = total-unassigned.length;
+  const short = unassigned.filter(s=>s.reason==='좌석 부족').length;
+  let html = `<div class="dash-grid">
+    ${vacStat(total,'신청 학생')}${vacStat(done,'배정 완료','var(--green)')}
+    ${vacStat(unassigned.length,'미배정',unassigned.length?'var(--red)':'var(--green)')}
+    ${vacStat(share?'함께 사용':'1인 1석','좌석 사용 방식','var(--accent2)')}</div>`;
+  if(unassigned.length) {
+    html += `<div class="unassigned-card"><div class="unassigned-title">⚠️ 미배정 학생 ${unassigned.length}명</div>
+      ${short&&!share?'<div style="font-size:12px;margin-bottom:10px;">좌석이 부족해요. "학습 공간 설정"에서 <strong>자리가 부족하면 함께 사용</strong>을 고르고 다시 실행하면 더 배치할 수 있어요.</div>':''}
+      <div class="table-wrap"><table><thead><tr><th>학번</th><th>이름</th><th>학년</th><th>선호 장소</th><th>타임 수</th><th>사유</th></tr></thead>
+      <tbody>${unassigned.map(s=>`<tr><td>${esc(s.studentId)||'-'}</td><td style="font-weight:600">${esc(s.name)}</td><td>${vacGradeTag(s.grade)}</td>
+        <td>${s.pref||'미지정'}</td><td>${s.times}</td><td><span class="tag tag-fail">${s.reason}</span></td></tr>`).join('')}</tbody></table></div></div>`;
+  } else {
+    html += `<div style="background:var(--green-l);border-radius:var(--r);padding:14px;text-align:center;font-weight:700;color:var(--green);margin-bottom:16px;">🎉 전원 배정 완료!</div>`;
+  }
+  html += '<div class="room-grid">' + spaces.map(sp=>{
+    const list = roomAssign[sp.id], cap = caps[sp.name];
+    const used = new Set(list.flatMap(s=>s.seats)).size, pct = used/cap;
+    return `<div class="room-card">
+      <div class="room-header"><div><div class="room-name">${sp.name}</div><div class="room-meta">사용 좌석 ${cap}석</div></div>
+        <div style="font-size:20px;font-weight:900;">${list.length}명</div></div>
+      <div class="room-cap-bar"><div class="room-cap-label"><span>${used}석 사용</span><span>빈자리 ${cap-used}석</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct*100}%;background:${barColor(pct)};"></div></div></div>
+      <div class="room-body" style="max-height:480px;">${list.length?list.map(s=>`<div class="room-row" style="flex-wrap:wrap;">
+        <strong style="min-width:38px;color:var(--accent2);">${s.seatNum}번</strong>
+        <span style="color:var(--text3);min-width:44px;">${esc(s.studentId)}</span>
+        <span style="font-weight:600;min-width:52px;">${esc(s.name)}</span>${vacGradeTag(s.grade)}
+        <span style="margin-left:auto;">${s.times}타임</span>
+        ${s.pref?(s.pref===sp.name?'<span style="font-size:10px;color:var(--green);font-weight:700;">✓선호</span>':'<span style="font-size:10px;color:var(--text2);">↪대체</span>'):''}
+        ${s.isShared?'<span class="tag tag-2">함께 사용</span>':''}
+        <div style="width:100%;font-size:11px;color:var(--text2);padding-left:46px;">${s.seats.length>1?vacSeatLabel(s):vacFmtSlots(s.slots)}</div>
+      </div>`).join(''):'<div class="empty-state" style="padding:20px;">배정 학생 없음</div>'}</div></div>`;
+  }).join('') + '</div>';
+  html += `<div style="display:flex;gap:10px;flex-wrap:wrap;">
+    <button class="btn btn-primary" onclick="exportResult()">📊 엑셀로 저장</button>
+    <button class="btn btn-outline" onclick="goTab(4)">🪑 좌석 배치도 보기</button>
+    <button class="btn btn-outline" onclick="goTab(3)">📈 대시보드 보기</button></div>`;
+  document.getElementById('vac-result-area').innerHTML = html;
+}
+
+/* ── 대시보드 ── */
+function vacRenderDashboard() {
+  const {roomAssign, unassigned, valid, total, caps} = lastResult;
+  const capAll = Object.values(caps).reduce((a,b)=>a+b,0);
+  const count = {}; VAC_SLOTS.forEach(sl=>count[sl]=valid.filter(s=>s.slots.includes(sl)).length);
+  const peak = VAC_SLOTS.reduce((a,b)=>count[b]>count[a]?b:a);
+  const wanted = valid.filter(s=>s.pref).length;
+  const hit = spaces.reduce((n,sp)=>n+roomAssign[sp.id].filter(s=>s.pref===sp.name).length,0);
+  const missed = new Set(unassigned.map(s=>s.id));
+  document.getElementById('vac-dashboard-area').innerHTML = `
+    <div class="dash-grid">
+      ${vacStat(total,'신청 학생')}${vacStat(capAll,'전체 사용 좌석')}
+      ${vacStat(count[peak],`가장 많은 타임 (${peak.replace('-',' ')})`,count[peak]>capAll?'var(--red)':'var(--accent2)')}
+      ${vacStat(wanted?Math.round(hit/wanted*100)+'%':'-','선호 장소 배정률','var(--green)')}
+    </div>
+    <div class="card"><div class="card-title">요일·타임별 신청 인원</div>
+      <div class="table-wrap"><table class="vac-heat"><thead><tr><th>타임</th>${VAC_DAYS.map(d=>`<th>${d}</th>`).join('')}</tr></thead>
+      <tbody>${VAC_PERIODS.map(p=>`<tr><th>${p.name} <span style="font-weight:400;">${p.time}</span></th>${VAC_DAYS.map(d=>{
+        const n=count[d+'-'+p.name];
+        return `<td style="background:${n>capAll?'rgba(224,48,80,.25)':`rgba(74,94,232,${(n/Math.max(count[peak],1)*0.3).toFixed(2)})`};">${n}</td>`;}).join('')}</tr>`).join('')}</tbody></table></div>
+      <div style="font-size:12px;color:var(--text2);margin-top:10px;">신청 학생 ${total}명, 사용 좌석 ${capAll}석입니다. ${total>capAll?'1인 1석으로는 좌석이 부족해요.':'1인 1석으로 모두 앉을 수 있는 인원이에요.'}</div></div>
+    <div class="card"><div class="card-title">학년별 배정</div>
+      ${[1,2].map(g=>{ const all=valid.filter(s=>s.grade===g), ok=all.filter(s=>!missed.has(s.id)).length;
+        return `<div style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;margin-bottom:6px;">${vacGradeTag(g)}<span>${ok} / ${all.length}명</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:${all.length?ok/all.length*100:0}%;background:${g===1?'var(--green)':'var(--yellow)'};"></div></div></div>`;}).join('')}</div>
+    <div style="display:flex;gap:10px;"><button class="btn btn-outline" onclick="exportResult()">📊 엑셀로 저장</button>
+      <button class="btn btn-outline" onclick="goTab(2)">← 배치 결과 보기</button></div>`;
+}
+
+/* ── 엑셀 저장 ── */
+function vacExport() {
+  if(!lastResult) { alert('먼저 배치를 실행해주세요.'); return; }
+  const {roomAssign, unassigned} = lastResult;
+  const wb = XLSX.utils.book_new();
+  const add = (rows, name, widths, merges) => {
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = widths.map(wch=>({wch}));
+    if(merges) ws['!merges'] = merges;
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  };
+  const grade = s => s.grade===1||s.grade===2 ? `${s.grade}학년(${VAC_YEAR}년 예비 고${s.grade+1})` : vacGradeName(s.grade);
+  const placed = spaces.flatMap(sp=>roomAssign[sp.id].map(s=>({s, room:sp.name})));
+
+  add([['학번','이름','학년','선호장소','배정교실','좌석번호','신청타임수','신청 요일·타임','상태'],
+    ...placed.map(({s,room})=>[s.studentId,s.name,grade(s),s.pref||'미지정',room,s.seats.length===1?s.seatNum:vacSeatLabel(s),s.times,vacFmtSlots(s.slots),'배정완료']),
+    ...unassigned.map(s=>[s.studentId,s.name,grade(s),s.pref||'미지정','미배정','-',s.times,vacFmtSlots(s.slots),`미배정(${s.reason})`]),
+  ],'전체결과',[9,10,24,12,12,12,10,50,24]);
+
+  const h1=['학번','이름','학년','배정교실'], h2=['','','',''];
+  VAC_DAYS.forEach(d=>VAC_TIMES.forEach((t,i)=>{ h1.push(i?'':d+'요일'); h2.push(t); }));
+  add([h1,h2,...placed.map(({s,room})=>[s.studentId,s.name,grade(s),room,...VAC_SLOTS.map(sl=>s.slotAssign[sl]??'')])],
+    '학생별좌석표',[9,10,24,12,...VAC_SLOTS.map(()=>6)],
+    [...[0,1,2,3].map(c=>({s:{r:0,c},e:{r:1,c}})), ...VAC_DAYS.map((d,i)=>({s:{r:0,c:4+i*6},e:{r:0,c:9+i*6}}))]);
+
+  spaces.forEach(sp=>{
+    const rows=[];
+    roomAssign[sp.id].forEach(s=>s.seats.forEach(n=>rows.push([n,s.studentId,s.name,grade(s),
+      vacFmtSlots(s.slots.filter(sl=>s.slotAssign[sl]===n))])));
+    rows.sort((a,b)=>a[0]-b[0]);
+    add([['좌석번호','학번','이름','학년','사용 요일·타임'],...rows], sp.name, [9,9,10,24,50]);
+  });
+  if(unassigned.length) add([['학번','이름','학년','선호장소','신청타임수','신청 요일·타임','사유'],
+    ...unassigned.map(s=>[s.studentId,s.name,grade(s),s.pref||'미지정',s.times,vacFmtSlots(s.slots),s.reason])],'미배정',[9,10,24,12,10,50,28]);
+  XLSX.writeFile(wb, '방학_자율학습_배치결과.xlsx');
+}
+
+/* ── 초기화 (방학용만) ── */
+function vacReset() {
+  if(!confirm('방학용 데이터를 초기화할까요? 학기용 데이터는 그대로 남아요.')) return;
+  students=[]; lastResult=null; vacFileInfo=null; mapSlotFilter='all';
+  vacRenderPreview(); vacRenderManual(); vacRefreshMap();
+  document.getElementById('vac-result-area').innerHTML = VAC_EMPTY.result;
+  document.getElementById('vac-dashboard-area').innerHTML = VAC_EMPTY.dash;
+  goTab(0);
+}
+
+/* ── 초기 렌더 ── */
+(function(){
+  const z = document.getElementById('vac-drop-zone');
+  z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('over');});
+  z.addEventListener('dragleave',()=>z.classList.remove('over'));
+  z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('over');vacHandleFile(e.dataTransfer.files[0]);});
+  vacRenderSettings();
+  document.getElementById('vac-result-area').innerHTML = VAC_EMPTY.result;
+  document.getElementById('vac-dashboard-area').innerHTML = VAC_EMPTY.dash;
+  let saved = null;
+  try { saved = localStorage.getItem('seatMode'); } catch(e) {}
+  if(saved==='vac') setMode('vac');
+})();
 </script>
 </body>
 </html>
