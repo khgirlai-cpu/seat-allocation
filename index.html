@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>자율학습 좌석 배치 시스템</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=DM+Mono:wght@400;500&display=swap');
 
@@ -406,7 +407,7 @@ body:not(.mode-vac) #map-filter .btn.active { background: transparent; color: va
 <div class="pane active" id="tab0">
   <div class="vac-only">
     <div class="card">
-      <div class="card-title">겨울방학 자율학습 시간표 (월~금)</div>
+      <div class="card-title">방학 자율학습 시간표 (월~금)</div>
       <div class="table-wrap"><table class="vac-tt" id="vac-timetable"></table></div>
     </div>
     <div class="card">
@@ -425,7 +426,7 @@ body:not(.mode-vac) #map-filter .btn.active { background: transparent; color: va
     <div class="card" style="background:var(--accent-l);border-color:rgba(91,110,245,.2);">
       <div style="font-size:13px;color:var(--accent2);line-height:1.8;">
         <strong>방학 배치 순서</strong><br>
-        1. <strong>2학년(예비 고3)</strong> 먼저, 그다음 1학년(예비 고2)<br>
+        1. 신청한 학생은 <strong>학년에 상관없이 모두</strong> 배치하고, 순서는 3학년, 2학년, 1학년<br>
         2. 같은 학년은 <strong>신청 타임이 많은 학생</strong>부터, 타임 수가 같으면 학번 순서<br>
         3. <strong>선호 장소</strong>에 자리가 있으면 선호 장소, 없으면 다른 학습실<br>
         4. 선호 장소를 적지 않은 학생은 양현재부터 배치
@@ -473,7 +474,8 @@ body:not(.mode-vac) #map-filter .btn.active { background: transparent; color: va
     <div id="vinp-upload">
       <div class="hint">
         <strong>방학 신청 엑셀을 그대로 올려 주세요.</strong><br>
-        열: 학번 | 이름 | 학년 | 선호장소 | 월 오전1 | 월 오전2 | 월 오후1 … 금 야간2 (신청한 칸에 O)<br>
+        열: 학번 | 이름 | 선호장소 | 월 오전1 | 월 오전2 | 월 오후1 … 금 야간2 (신청한 칸에 1)<br>
+        학년 열이 없으면 학번 첫 자리로 학년을 알아냅니다.<br>
         맨 위 안내 문구는 자동으로 건너뛰고, <strong>노란색 예시 줄</strong>은 배치에서 뺍니다.
       </div>
       <div class="drop-zone" id="vac-drop-zone" onclick="document.getElementById('vac-file-inp').click()">
@@ -517,9 +519,9 @@ body:not(.mode-vac) #map-filter .btn.active { background: transparent; color: va
   <div id="inp-upload">
     <div class="hint">
       <strong>엑셀 형식 (헤더 자동 인식):</strong><br>
-      <strong>필수 열:</strong> 이름 | 학년 | 선호장소(또는 선호교실) | 총 신청 타임수<br>
-      <strong>슬롯 열(선택):</strong> 월오후, 월야간1, 월야간2, 화오후 … 금야간2 (O 표시)<br>
-      <strong>학번 열</strong>도 자동 인식합니다. 열 순서가 달라도 헤더명으로 자동 감지해요.
+      <strong>열:</strong> 학번 | 이름 | 선호장소 | 월 1교시 | 월 2교시 | 월 3교시 … 금 3교시 (신청한 칸에 1)<br>
+      1교시는 오후, 2교시는 야간1, 3교시는 야간2로 읽어요. 월오후, 월야간1처럼 적힌 열도 읽습니다.<br>
+      <strong>학년 열</strong>이 없으면 학번 첫 자리로 학년을 알아냅니다.
     </div>
     <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-inp').click()">
       <input type="file" id="file-inp" accept=".csv,.xlsx,.xls" onchange="handleFile(this.files[0])">
@@ -771,22 +773,30 @@ function parseCSV(text) {
 
   // 슬롯 열: 헤더에서 요일+타임 패턴 찾기 (E~S열, 인덱스 4~18)
   const SLOT_DAYS = ['월','화','수','목','금'];
-  const SLOT_TIMES = ['오후','야간1','야간2','저녁1','저녁2','1','2','3'];
+  const SLOT_TIMES = {'오후':'오후','야간1':'야간1','야간2':'야간2','저녁1':'야간1','저녁2':'야간2','1':'오후','2':'야간1','3':'야간2'};
   const slotCols = []; // {idx, slotName}
   header.forEach((h,idx)=>{
     const day = SLOT_DAYS.find(d=>h.includes(d));
-    const time = SLOT_TIMES.find(t=>h.includes(t));
-    if(day && time) slotCols.push({idx, slotName: day+'-'+time});
+    const time = ['오후','야간1','야간2','저녁1','저녁2','1','2','3'].find(t=>h.includes(t));
+    if(day && time) slotCols.push({idx, slotName: day+'-'+SLOT_TIMES[time]});
   });
+  if(header.some(h=>h.includes('오전'))) {
+    renderUploadPreview();
+    alert('방학용 신청 파일이에요. 위쪽의 "방학용" 버튼을 누른 뒤 올려주세요.');
+    return;
+  }
+  const oddMarks = new Map();
 
   lines.slice(1).forEach((line,i)=>{
     const cols = line.split(',').map(c=>c.trim().replace(/^"|"$/g,''));
     if(cols.length < 2) return;
 
     const name  = iName>=0  ? cols[iName]  : cols[1] || '';
-    const gradeRaw = iGrade>=0 ? cols[iGrade] : cols[2] || '1';
-    const grade = parseInt(gradeRaw.replace(/[^0-9]/g,'')) || 1;
-    const pref  = iPref>=0  ? cols[iPref]  : cols[3] || '';
+    const studentId = iId>=0 ? cols[iId] : cols[0] || '';
+    const gradeRaw = iGrade>=0 ? cols[iGrade]||'' : '';
+    const grade = parseInt(gradeRaw.replace(/[^0-9]/g,'')) || gradeFromId(studentId) || 1;
+    const prefRaw = iPref>=0  ? cols[iPref]||''  : cols[3] || '';
+    const pref  = spaces.find(sp=>sp.name===prefRaw.replace(/\s/g,''))?.name || prefRaw;
     let times   = iTimes>=0 ? parseInt(cols[iTimes])||0 : 0;
 
     // 이름 없거나 너무 길면 스킵
@@ -795,23 +805,34 @@ function parseCSV(text) {
     // 슬롯 목록 파싱
     const slots = [];
     slotCols.forEach(({idx, slotName})=>{
-      const v = (cols[idx]||'').toLowerCase().trim();
-      if(['o','○','◯','y','1','true','참','v','✓'].includes(v)) slots.push(slotName);
+      const v = (cols[idx]||'').toLowerCase().replace(/\s/g,'');
+      if(VAC_YES.has(v)) slots.push(slotName);
+      else if(!VAC_NO.has(v)) oddMarks.set(v, (oddMarks.get(v)||0)+1);
     });
 
-    // 타임수: T열 있으면 사용, 없으면 슬롯 수로 계산
-    if(!times) times = slots.length || parseInt(cols[cols.length-1])||1;
+    // 타임수: 타임 열이 있으면 신청한 칸 수, 없으면 총 신청 타임수 열을 사용
+    if(slotCols.length) times = slots.length;
+    else if(!times) times = parseInt(cols[cols.length-1])||1;
 
-    const studentId = iId>=0 ? cols[iId] : cols[0] || '';
-    students.push({id:manSid++, studentId, name, grade, pref, times, slots, src:'excel'});
+    students.push({id:manSid++, studentId, name, grade, pref, times, slots, noSlot:slotCols.length>0&&!slots.length, src:'excel'});
   });
-  renderUploadPreview();
+  const warnings = [];
+  if(oddMarks.size) warnings.push(`알 수 없는 표시는 신청하지 않은 것으로 처리했어요: ${[...oddMarks].map(([v,n])=>`"${v}" ${n}칸`).join(', ')}. 신청한 칸에는 1을 적어주세요.`);
+  const noSlot = students.filter(s=>s.noSlot).length;
+  if(noSlot) warnings.push(`신청한 타임이 없는 학생 ${noSlot}명은 배치되지 않아요.`);
+  renderUploadPreview(warnings);
 }
-function renderUploadPreview() {
+// 학번 첫 자리가 학년 (예: 20301 → 2학년)
+function gradeFromId(id) {
+  const m = String(id||'').trim().match(/^([1-3])\d{3,}$/);
+  return m ? +m[1] : 0;
+}
+function renderUploadPreview(warnings=[]) {
   const v = students.filter(s=>s.src==='excel');
   document.getElementById('upload-preview').innerHTML = `
     <div class="card" style="margin-top:14px;">
       <div class="card-title">업로드된 명단 <span class="cnt-badge">${v.length}명</span></div>
+      ${warnings.length?`<div class="hint">${warnings.map(w=>'• '+esc(w)).join('<br>')}</div>`:''}
       <div class="table-wrap"><table>
         <thead><tr><th>#</th><th>학번</th><th>이름</th><th>학년</th><th>선호교실</th><th>타임수</th></tr></thead>
         <tbody>${v.map((s,i)=>`<tr>
@@ -1147,7 +1168,7 @@ function runAlloc() {
   const GD_CAP = spaces.find(s=>s.id===gdId)?.cap||20;
   const MH_CAP = spaces.find(s=>s.id===mhId)?.cap||20;
 
-  const sorted = [...valid].sort((a,b)=>{
+  const sorted = valid.filter(s=>!s.noSlot).sort((a,b)=>{
     if(b.times!==a.times) return b.times-a.times;
     return (a.studentId||'').localeCompare(b.studentId||'');
   });
@@ -1278,7 +1299,8 @@ function runAlloc() {
   /* ── 최종 미배정 ── */
   const unassigned = valid.filter(s=>!globalAssigned.has(s.id)).map(s=>{
     let reason = '전체 만석 (슬롯 쉐어 후에도 자리 부족)';
-    if(bGroupOnly.has(s.id)) reason = '꿈담터·문향전 만석';
+    if(s.noSlot) reason = '신청한 타임 없음';
+    else if(bGroupOnly.has(s.id)) reason = '꿈담터·문향전 만석';
     else if(s.grade===3) reason = 'A그룹 전체 만석 (3학년·B그룹 불가)';
     else if(!isAfternoonOnly(s)) reason = 'A그룹 전체 만석 (야간 포함)';
     return {...s, reason};
@@ -1657,232 +1679,80 @@ function renderDashboard({roomAssign, unassigned, valid, total}) {
 /* ══════════════════════════════
    엑셀 내보내기
 ══════════════════════════════ */
+const SEM_COLS = ['월','화','수','목','금'].flatMap(d=>['오후','야간1','야간2'].map((t,i)=>({slot:d+'-'+t, label:`${d} ${i+1}교시`})));
+
 function exportResult() {
   if(mode==='vac') return vacExport();
   if(!lastResult){alert('먼저 배치를 실행해주세요.');return;}
-  const {roomAssign, unassigned, detail} = lastResult;
-  const wb = XLSX.utils.book_new();
+  saveSeatSheet('자율학습_배치결과.xlsx', SEM_COLS, lastResult);
+}
 
-  const DAYS  = ['월','화','수','목','금'];
-  const TIMES = ['오후','야간1','야간2'];
+// 신청 명단과 같은 모양으로 저장한다. 학생마다 한 줄, 신청한 칸에 좌석 번호.
+// 선호장소가 아닌 곳에 배정된 칸은 "스터디카페 3"처럼 장소도 적는다.
+async function saveSeatSheet(fileName, slotCols, {roomAssign, unassigned}) {
+  if(!window.ExcelJS) { alert('엑셀 저장 기능을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침한 뒤 다시 시도해주세요.'); return; }
+  const DAY_COLOR = {'월':'2563EB','화':'0891B2','수':'7C3AED','목':'D97706','금':'DB2777'};
+  const line = {style:'thin', color:{argb:'FFD1D5DB'}};
+  const border = {top:line, left:line, bottom:line, right:line};
+  const alignment = {horizontal:'center', vertical:'middle', wrapText:true};
+  const font = {name:'맑은 고딕', size:11};
+  const idCell = id => /^[1-9]\d*$/.test(id||'') ? +id : id||'';
+  const byId = (a,b)=>String(a.studentId||'').localeCompare(String(b.studentId||''),'ko',{numeric:true});
+  const wb = new ExcelJS.Workbook();
 
-  function fmtSlotsByDay(slots) {
-    if(!slots||slots.length===0) return '-';
-    const map = {};
-    slots.forEach(sl=>{
-      const [day,...rest] = sl.split('-');
-      const time = rest.join('-');
-      if(!map[day]) map[day]=[];
-      map[day].push(time);
+  const addSheet = (name, heads, widths, landscape) => {
+    const ws = wb.addWorksheet(name, {
+      views:[{state:'frozen', xSplit:3, ySplit:1}],
+      pageSetup:{orientation:landscape?'landscape':'portrait', paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight:0, printTitlesRow:'1:1'},
     });
-    return DAYS.filter(d=>map[d]).map(d=>`${d}(${map[d].join('·')})`).join(', ');
+    widths.forEach((w,i)=>ws.getColumn(i+1).width=w);
+    ws.addRow(heads.map(h=>h.label));
+    ws.getRow(1).height = 34;
+    heads.forEach((h,i)=>{
+      const cell = ws.getCell(1,i+1);
+      cell.font = {...font, bold:true, color:{argb:'FFFFFFFF'}};
+      cell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FF'+(h.color||'059669')}};
+      Object.assign(cell, {alignment, border});
+    });
+    return ws;
+  };
+  const addRow = (ws, values) => {
+    const row = ws.addRow(values);
+    values.forEach((_,i)=>Object.assign(row.getCell(i+1), {font, alignment, border}));
+  };
+
+  const placed = [], left = [...unassigned];
+  spaces.forEach(sp=>(roomAssign[sp.id]||[]).forEach(s=>{
+    // 타임 없이 자리만 정해진 학생(직접 입력)은 적을 칸이 없으므로 두 번째 시트에 남긴다
+    if(s.slots&&s.slots.length) placed.push({...s, room:sp.name});
+    else left.push({...s, reason:`타임 정보 없음 (${sp.name} ${s.seatNum}번)`});
+  }));
+
+  const ws = addSheet('신청현황',
+    [{label:'학번'},{label:'이름'},{label:'선호장소'}, ...slotCols.map(c=>({label:c.label, color:DAY_COLOR[c.label[0]]})), {label:'총 신청 타임수'}],
+    [10,12,13, ...slotCols.map(()=>7), 10], true);
+  const first = ws.getColumn(4).letter, last = ws.getColumn(3+slotCols.length).letter;
+  placed.sort(byId).forEach((s,i)=>{
+    const seats = slotCols.map(({slot})=>{
+      const n = s.slotAssign ? s.slotAssign[slot] : s.slots.includes(slot) ? s.seatNum : null;
+      if(n==null) return null;
+      return s.pref===s.room ? +n : `${s.room} ${n}`;
+    });
+    addRow(ws, [idCell(s.studentId), s.name, s.pref||'', ...seats,
+      {formula:`COUNTA(${first}${i+2}:${last}${i+2})`, result:seats.filter(v=>v!=null).length}]);
+  });
+
+  if(left.length) {
+    const ws2 = addSheet('미배정', ['학번','이름','선호장소','총 신청 타임수','사유'].map(label=>({label})), [10,12,13,10,44], false);
+    left.sort(byId).forEach(s=>addRow(ws2, [idCell(s.studentId), s.name, s.pref||'', s.times||0, s.reason||'자리 부족']));
   }
 
-  function fmtSlotAssignStr(s) {
-    if(s.slotAssign) return formatSlotAssign(s.slotAssign);
-    return s.seatNum ? s.seatNum+'번 (전 슬롯)' : '-';
-  }
-
-  function fmtZone(s, spName) {
-    if(spName==='양현재'){
-      if(s.seatZone==='A') return '1~39번 구역';
-      if(s.seatZone==='B') return '40~77번 구역';
-      if(s.seatZone==='C') return '80~85번 구역';
-      if(s.seatZone==='special') return '78·79번(1·2학년)';
-      return '양현재';
-    }
-    if(spName==='스터디카페'){
-      if(s.seatZone==='fixed')    return '고정(1~8번)';
-      if(s.seatZone==='share')    return '쉐어(9~15번)';
-      if(s.seatZone==='shortday') return '단기(21~25번)';
-      if(s.seatZone==='overflow') return '잔여(26~30번)';
-      return '일반(16~20번)';
-    }
-    return '-';
-  }
-
-  /* ════════════════════════════════════════
-     시트 1: 전체결과
-  ════════════════════════════════════════ */
-  const allRows = [[
-    '학번','이름','학년','선호교실','배정교실','좌석구역',
-    '대표좌석번호','신청타임수','신청요일·타임','요일별좌석배정','선호일치','상태'
-  ]];
-  spaces.forEach(sp=>{
-    (roomAssign[sp.id]||[]).forEach(s=>{
-      allRows.push([
-        s.studentId||'-', s.name, s.grade+'학년', s.pref||'-',
-        sp.name, fmtZone(s,sp.name),
-        s.times||'-', fmtSlotsByDay(s.slots),
-        s.pref===sp.name?'O':'X', '배정완료'
-      ]);
-    });
-  });
-  unassigned.forEach(s=>allRows.push([
-    s.studentId||'-', s.name, s.grade+'학년', s.pref||'-',
-    '미배정','-', s.times||'-', fmtSlotsByDay(s.slots),'-',
-    '미배정('+( s.reason||'자리부족')+')'
-  ]));
-  const ws1 = XLSX.utils.aoa_to_sheet(allRows);
-  ws1['!cols']=[{wch:8},{wch:10},{wch:6},{wch:12},{wch:12},{wch:14},{wch:8},{wch:30},{wch:8},{wch:10}];
-  XLSX.utils.book_append_sheet(wb, ws1, '전체결과');
-
-  /* ════════════════════════════════════════
-     시트 2: 학생별 좌석표 (피벗)
-     행: 학생 | 열: 요일별 오후/야간1/야간2 → 셀값: 좌석번호
-     이미지 예시처럼: A학생 1번, B학생 월2번·목10번 등
-  ════════════════════════════════════════ */
-  // 헤더 행 구성
-  // 1행: 학번 | 이름 | 학년 | 배정교실 | 좌석구역 | [월] [월] [월] [화] ... 병합용
-  // 2행:                                            오후 야간1 야간2 오후 ...
-  const pivotHeader1 = ['학번','이름','학년','배정교실','좌석구역','신청타임'];
-  const pivotHeader2 = ['','','','','',''];
-  DAYS.forEach(d=>{
-    TIMES.forEach((t,ti)=>{
-      pivotHeader1.push(ti===0 ? d+'요일' : ''); // 요일은 첫 타임 셀에만
-      pivotHeader2.push(t);
-    });
-  });
-
-  const pivotRows = [pivotHeader1, pivotHeader2];
-
-  // 학생별 슬롯→좌석번호 맵 (slotAssign 우선 사용)
-  const stuSeatMap = new Map();
-
-  spaces.forEach(sp=>{
-    (roomAssign[sp.id]||[]).forEach(s=>{
-      const key = (s.studentId||'')+'/'+s.name;
-      if(!stuSeatMap.has(key)) stuSeatMap.set(key, {stu:s, sp, slotSeat:{}});
-      const entry = stuSeatMap.get(key);
-
-      if(s.slotAssign) {
-        // 슬롯별 자리번호가 다를 수 있음
-        Object.entries(s.slotAssign).forEach(([sl,seatNum])=>{
-          entry.slotSeat[sl] = seatNum;
-        });
-      } else if(s.slots&&s.slots.length>0) {
-        s.slots.forEach(sl=>{ entry.slotSeat[sl] = s.seatNum||'-'; });
-      }
-    });
-  });
-
-  // 행 생성
-  stuSeatMap.forEach((entry)=>{
-    const {stu, sp, slotSeat} = entry;
-    const row = [
-      stu.studentId||'-',
-      stu.name,
-      stu.grade+'학년',
-      sp.name,
-      fmtZone(stu, sp.name),
-      stu.times||'-'
-    ];
-    DAYS.forEach(d=>{
-      TIMES.forEach(t=>{
-        const slot = d+'-'+t;
-        const seatNum = slotSeat[slot];
-        row.push(seatNum !== undefined ? seatNum : '-');
-      });
-    });
-    pivotRows.push(row);
-  });
-
-  // 미배정
-  unassigned.forEach(s=>{
-    const row = [s.studentId||'-', s.name, s.grade+'학년','미배정','-',s.times||'-'];
-    DAYS.forEach(()=>TIMES.forEach(()=>row.push('-')));
-    pivotRows.push(row);
-  });
-
-  const ws2 = XLSX.utils.aoa_to_sheet(pivotRows);
-
-  // 열 너비
-  const colWidths = [{wch:8},{wch:10},{wch:6},{wch:12},{wch:14},{wch:8}];
-  DAYS.forEach(()=>TIMES.forEach(()=>colWidths.push({wch:5})));
-  ws2['!cols'] = colWidths;
-
-  // 요일 헤더 병합 (3칸씩)
-  const merges = [];
-  DAYS.forEach((d,di)=>{
-    const startCol = 6 + di*3;
-    merges.push({s:{r:0,c:startCol}, e:{r:0,c:startCol+2}});
-  });
-  ws2['!merges'] = merges;
-
-  // 스타일: 헤더 행 배경색 (XLSX 기본은 스타일 미지원, xlsx-style 필요 없이 조건부 처리)
-  XLSX.utils.book_append_sheet(wb, ws2, '학생별좌석표(피벗)');
-
-  /* ════════════════════════════════════════
-     시트 3: 학습실별 상세 (구역별 섹션)
-  ════════════════════════════════════════ */
-  spaces.forEach(sp=>{
-    const stus = roomAssign[sp.id]||[];
-    if(stus.length===0) return;
-    const isYH = sp.name==='양현재';
-    const isSC = sp.name==='스터디카페';
-    const rows = [];
-
-    const secHeader = ['좌석번호','학번','이름','학년','신청타임수','신청요일·타임','선호일치'];
-
-    if(isYH && detail?.yanghyunjae){
-      [
-        {label:'[1~39번 구역 — 고3 우선]',    list:detail.yanghyunjae.zoneA},
-        {label:'[40~77번 구역]',               list:detail.yanghyunjae.zoneB},
-        {label:'[80~85번 구역]',               list:detail.yanghyunjae.zoneC||[]},
-        {label:'[78·79번 — 1·2학년 전용]',    list:detail.yanghyunjae.special},
-      ].forEach(z=>{
-        if(!z.list||z.list.length===0) return;
-        rows.push([z.label]); rows.push(secHeader);
-        z.list.forEach(s=>rows.push([
-          s.seatNum||'-', s.studentId||'-', s.name, s.grade+'학년',
-          s.times||'-', fmtSlotsByDay(s.slots), s.pref===sp.name?'O':'X'
-        ]));
-        rows.push([]);
-      });
-    } else if(isSC && detail?.studycafe){
-      [
-        {label:'[1~8번 — 고정 자리]',          list:detail.studycafe.fixed},
-        {label:'[9~15번 — 쉐어 자리]',          list:detail.studycafe.share},
-        {label:'[16~20번 — 일반]',              list:detail.studycafe.general},
-        {label:'[21~25번 — 1~2일 신청자]',      list:detail.studycafe.shortDay},
-        // 26~30번 배치 제외
-      ].forEach(z=>{
-        if(!z.list||z.list.length===0) return;
-        rows.push([z.label]); rows.push(secHeader);
-        z.list.forEach(s=>rows.push([
-          s.seatNum||'-', s.studentId||'-', s.name, s.grade+'학년',
-          s.times||'-', fmtSlotsByDay(s.slots), s.pref===sp.name?'O':'X'
-        ]));
-        rows.push([]);
-      });
-    } else {
-      rows.push(secHeader);
-      stus.forEach(s=>rows.push([
-        s.seatNum||'-', s.studentId||'-', s.name, s.grade+'학년',
-        s.times||'-', fmtSlotsByDay(s.slots), s.pref===sp.name?'O':'X'
-      ]));
-    }
-
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws['!cols']=[{wch:8},{wch:8},{wch:10},{wch:6},{wch:8},{wch:30},{wch:8}];
-    XLSX.utils.book_append_sheet(wb, ws, sp.name.slice(0,31));
-  });
-
-  /* ════════════════════════════════════════
-     시트 4: 미배정
-  ════════════════════════════════════════ */
-  if(unassigned.length>0){
-    const rows=[['학번','이름','학년','선호교실','신청타임수','신청요일·타임','미배정사유']];
-    unassigned.forEach(s=>rows.push([
-      s.studentId||'-', s.name, s.grade+'학년', s.pref||'-',
-      s.times||'-', fmtSlotsByDay(s.slots), s.reason||'자리 부족'
-    ]));
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws['!cols']=[{wch:8},{wch:10},{wch:6},{wch:12},{wch:8},{wch:30},{wch:20}];
-    XLSX.utils.book_append_sheet(wb, ws, '미배정');
-  }
-
-  XLSX.writeFile(wb, '자율학습_배치결과.xlsx');
+  const blob = new Blob([await wb.xlsx.writeBuffer()], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 10000);
 }
 
 /* ══════════════════════════════
@@ -2219,11 +2089,10 @@ renderSpaces();
 
 /* ══════════════════════════════════════════════
    방학용
-   ─ 하루 6타임 × 월~금, 1·2학년(예비 고2·고3)
+   ─ 하루 6타임 × 월~금, 신청한 학생은 학년에 상관없이 배치
    ─ 양현재·스터디카페만 사용
    학기용과 명단·결과·공간 설정을 따로 보관한다.
 ══════════════════════════════════════════════ */
-const VAC_YEAR = 2027; // 예비 학년 기준 연도
 const VAC_DAYS = ['월','화','수','목','금'];
 const VAC_PERIODS = [
   {name:'오전1', time:'08:10~10:00', min:110},
@@ -2277,7 +2146,7 @@ function applyMode() {
   document.getElementById('mode-sem').setAttribute('aria-pressed', String(!vac));
   document.getElementById('mode-vac').setAttribute('aria-pressed', String(vac));
   document.getElementById('mode-desc').textContent = vac
-    ? '하루 6타임 · 양현재, 스터디카페 · 1·2학년'
+    ? '하루 6타임 · 양현재, 스터디카페 · 신청한 학생 모두'
     : '하루 3타임 (오후, 야간1, 야간2) · 전 학년';
   vacRefreshMap();
 }
@@ -2390,7 +2259,7 @@ function vacReadWorkbook(wb, fileName) {
   let missingSlots = [];
   wb.SheetNames.forEach(sheetName=>{
     const ws = wb.Sheets[sheetName];
-    if(!ws || !ws['!ref']) return;
+    if(!ws || !ws['!ref'] || /작성\s*방법/.test(sheetName)) return; // 양식의 설명 시트는 명단이 아님
     const range = XLSX.utils.decode_range(ws['!ref']);
     const cellAt = (r,c)=>ws[XLSX.utils.encode_cell({r,c})];
     const textAt = (r,c)=>{
@@ -2426,7 +2295,7 @@ function vacReadWorkbook(wb, fileName) {
         else if(!VAC_NO.has(v)) oddMarks.set(v, (oddMarks.get(v)||0)+1);
       });
       const yellow = vacIsYellow(cellAt(r,head.name)) || (head.id>=0 && vacIsYellow(cellAt(r,head.id)));
-      rows.push({studentId:textAt(r,head.id), name, grade:vacParseGrade(textAt(r,head.grade)),
+      rows.push({studentId:textAt(r,head.id), name, grade:vacParseGrade(textAt(r,head.grade)) || gradeFromId(textAt(r,head.id)),
         pref:vacParsePref(textAt(r,head.pref)), slots, times:slots.length, yellow, note:'', include:true, src:'excel'});
     }
     if(!rows.length) return;
@@ -2463,8 +2332,8 @@ function vacReadWorkbook(wb, fileName) {
   if(cnt('중복')) warnings.push(`같은 학생이 두 번 이상 있어 마지막 줄만 사용해요 (${cnt('중복')}줄 제외).`);
   if(missingSlots.length) warnings.push(`찾지 못한 타임 열: ${[...new Set(missingSlots)].map(s=>s.replace('-',' ')).join(', ')}`);
   if(oddMarks.size) warnings.push(`알 수 없는 표시는 신청하지 않은 것으로 처리했어요: ${[...oddMarks].map(([v,n])=>`"${v}" ${n}칸`).join(', ')}`);
-  const badGrade = found.filter(s=>s.include && s.grade!==1 && s.grade!==2).length;
-  if(badGrade) warnings.push(`학년이 1·2학년이 아닌 학생 ${badGrade}명은 배치되지 않아요. 학년을 확인해주세요.`);
+  const badGrade = found.filter(s=>s.include && !s.grade).length;
+  if(badGrade) warnings.push(`학년을 알 수 없는 학생 ${badGrade}명은 맨 마지막 순서로 배치돼요. 학번을 확인해주세요.`);
   const noSlot = found.filter(s=>s.include && !s.slots.length).length;
   if(noSlot) warnings.push(`신청한 타임이 없는 학생 ${noSlot}명은 배치되지 않아요.`);
 
@@ -2519,7 +2388,7 @@ function vacRenderManual() {
         <input type="text" placeholder="학번" aria-label="학번" value="${esc(s.studentId)}" oninput="vacUpd('${s.id}','studentId',this.value)">
         <input type="text" placeholder="이름" aria-label="이름" value="${esc(s.name)}" oninput="vacUpd('${s.id}','name',this.value)">
         <select aria-label="학년" onchange="vacUpd('${s.id}','grade',+this.value)">
-          ${[1,2].map(g=>`<option value="${g}" ${s.grade===g?'selected':''}>${vacGradeName(g)}</option>`).join('')}</select>
+          ${[1,2,3].map(g=>`<option value="${g}" ${s.grade===g?'selected':''}>${vacGradeName(g)}</option>`).join('')}</select>
         <select aria-label="선호 장소" onchange="vacUpd('${s.id}','pref',this.value)">
           ${['양현재','스터디카페',''].map(p=>`<option value="${p}" ${s.pref===p?'selected':''}>${p||'선호 없음'}</option>`).join('')}</select>
         <button class="btn btn-outline btn-sm" onclick="vacRemoveManual('${s.id}')">삭제</button>
@@ -2620,7 +2489,7 @@ function vacRun() {
   const valid = students.filter(s=>s.include && s.name.trim());
   if(!valid.length) { alert('학생 명단을 먼저 입력해주세요.'); return; }
 
-  const ok = valid.filter(s=>(s.grade===1||s.grade===2) && s.slots.length);
+  const ok = valid.filter(s=>s.slots.length);
   const placed = vacAllocate(ok, spaces.map(sp=>({name:sp.name, seats:vacSeats(sp)})), vacShare);
   const seatUsers = {};
   placed.forEach((p,id)=>Object.values(p.slotAssign).forEach(n=>{
@@ -2636,7 +2505,7 @@ function vacRun() {
     }).sort((a,b)=>a.seatNum-b.seatNum);
   });
   const unassigned = valid.filter(s=>!placed.has(s.id)).map(s=>({...s, reason:
-    !(s.grade===1||s.grade===2) ? '학년 확인 필요 (1·2학년만 가능)' : !s.slots.length ? '신청한 타임 없음' : '좌석 부족'}));
+    !s.slots.length ? '신청한 타임 없음' : '좌석 부족'}));
 
   const usable = {}; spaces.forEach(sp=>usable[sp.name]=new Set(vacSeats(sp)));
   const caps = {}; spaces.forEach(sp=>caps[sp.name]=usable[sp.name].size);
@@ -2718,9 +2587,9 @@ function vacRenderDashboard() {
         return `<td style="background:${n>capAll?'rgba(224,48,80,.25)':`rgba(74,94,232,${(n/Math.max(count[peak],1)*0.3).toFixed(2)})`};">${n}</td>`;}).join('')}</tr>`).join('')}</tbody></table></div>
       <div style="font-size:12px;color:var(--text2);margin-top:10px;">신청 학생 ${total}명, 사용 좌석 ${capAll}석입니다. ${total>capAll?'1인 1석으로는 좌석이 부족해요.':'1인 1석으로 모두 앉을 수 있는 인원이에요.'}</div></div>
     <div class="card"><div class="card-title">학년별 배정</div>
-      ${[1,2].map(g=>{ const all=valid.filter(s=>s.grade===g), ok=all.filter(s=>!missed.has(s.id)).length;
+      ${[1,2,3].map(g=>{ const all=valid.filter(s=>s.grade===g), ok=all.filter(s=>!missed.has(s.id)).length;
         return `<div style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;margin-bottom:6px;">${vacGradeTag(g)}<span>${ok} / ${all.length}명</span></div>
-        <div class="bar-track"><div class="bar-fill" style="width:${all.length?ok/all.length*100:0}%;background:${g===1?'var(--green)':'var(--yellow)'};"></div></div></div>`;}).join('')}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${all.length?ok/all.length*100:0}%;background:${['var(--green)','var(--yellow)','var(--red)'][g-1]};"></div></div></div>`;}).join('')}</div>
     <div style="display:flex;gap:10px;"><button class="btn btn-outline" onclick="exportResult()">📊 엑셀로 저장</button>
       <button class="btn btn-outline" onclick="goTab(2)">← 배치 결과 보기</button></div>`;
 }
@@ -2728,38 +2597,7 @@ function vacRenderDashboard() {
 /* ── 엑셀 저장 ── */
 function vacExport() {
   if(!lastResult) { alert('먼저 배치를 실행해주세요.'); return; }
-  const {roomAssign, unassigned} = lastResult;
-  const wb = XLSX.utils.book_new();
-  const add = (rows, name, widths, merges) => {
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws['!cols'] = widths.map(wch=>({wch}));
-    if(merges) ws['!merges'] = merges;
-    XLSX.utils.book_append_sheet(wb, ws, name);
-  };
-  const grade = s => s.grade===1||s.grade===2 ? `${s.grade}학년(${VAC_YEAR}년 예비 고${s.grade+1})` : vacGradeName(s.grade);
-  const placed = spaces.flatMap(sp=>roomAssign[sp.id].map(s=>({s, room:sp.name})));
-
-  add([['학번','이름','학년','선호장소','배정교실','좌석번호','신청타임수','신청 요일·타임','상태'],
-    ...placed.map(({s,room})=>[s.studentId,s.name,grade(s),s.pref||'미지정',room,s.seats.length===1?s.seatNum:vacSeatLabel(s),s.times,vacFmtSlots(s.slots),'배정완료']),
-    ...unassigned.map(s=>[s.studentId,s.name,grade(s),s.pref||'미지정','미배정','-',s.times,vacFmtSlots(s.slots),`미배정(${s.reason})`]),
-  ],'전체결과',[9,10,24,12,12,12,10,50,24]);
-
-  const h1=['학번','이름','학년','배정교실'], h2=['','','',''];
-  VAC_DAYS.forEach(d=>VAC_TIMES.forEach((t,i)=>{ h1.push(i?'':d+'요일'); h2.push(t); }));
-  add([h1,h2,...placed.map(({s,room})=>[s.studentId,s.name,grade(s),room,...VAC_SLOTS.map(sl=>s.slotAssign[sl]??'')])],
-    '학생별좌석표',[9,10,24,12,...VAC_SLOTS.map(()=>6)],
-    [...[0,1,2,3].map(c=>({s:{r:0,c},e:{r:1,c}})), ...VAC_DAYS.map((d,i)=>({s:{r:0,c:4+i*6},e:{r:0,c:9+i*6}}))]);
-
-  spaces.forEach(sp=>{
-    const rows=[];
-    roomAssign[sp.id].forEach(s=>s.seats.forEach(n=>rows.push([n,s.studentId,s.name,grade(s),
-      vacFmtSlots(s.slots.filter(sl=>s.slotAssign[sl]===n))])));
-    rows.sort((a,b)=>a[0]-b[0]);
-    add([['좌석번호','학번','이름','학년','사용 요일·타임'],...rows], sp.name, [9,9,10,24,50]);
-  });
-  if(unassigned.length) add([['학번','이름','학년','선호장소','신청타임수','신청 요일·타임','사유'],
-    ...unassigned.map(s=>[s.studentId,s.name,grade(s),s.pref||'미지정',s.times,vacFmtSlots(s.slots),s.reason])],'미배정',[9,10,24,12,10,50,28]);
-  XLSX.writeFile(wb, '방학_자율학습_배치결과.xlsx');
+  saveSeatSheet('방학_자율학습_배치결과.xlsx', VAC_SLOTS.map(slot=>({slot, label:slot.replace('-',' ')})), lastResult);
 }
 
 /* ── 초기화 (방학용만) ── */
