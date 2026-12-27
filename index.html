@@ -442,21 +442,20 @@ body:not(.mode-vac) #map-filter .btn.active { background: transparent; color: va
   </div>
   <div class="card">
     <div class="card-title">B그룹 — 예비 학습실 (1·2학년 전용)</div>
-    <div class="hint">A그룹(양현재·스터디카페·입시상담실) <strong>전체 만석</strong> 후 배정됩니다.<br>
-      조건: <strong>1·2학년</strong> + <strong>오후 타임만 신청</strong>한 학생 (야간1·야간2 포함 시 배정 불가)<br>
-      ※ 입시상담실은 <strong>3학년만</strong> 배정 가능 / 각 20석 고정</div>
+    <div class="hint"><strong>1교시(오후)만 신청한 1·2학년</strong>이 먼저 앉는 곳이에요. 야간1·야간2를 함께 신청한 학생은 배정되지 않아요.<br>
+      자리가 모자라면 남은 학생은 A그룹의 빈자리에 앉아요.</div>
     <div class="space-grid" id="b-spaces"></div>
     <button class="btn btn-outline" style="margin-top:10px;font-size:12px;" onclick="addSpace('B')">+ 학습실 추가</button>
   </div>
   <div class="card" style="background:var(--accent-l);border-color:rgba(91,110,245,.2);">
     <div style="font-size:13px;color:var(--accent2);line-height:1.8;">
       <strong>배치 우선순위 요약</strong><br>
-      1️⃣ <strong>선호 교실</strong>에 자리 있으면 선호 교실 우선 배정<br>
-      2️⃣ 선호 교실 만석 → <strong>양현재 우선</strong> (스터디카페 희망이라도 양현재 빈 자리 있으면 양현재)<br>
-      3️⃣ 양현재 만석 → <strong>스터디카페</strong> 잔여 배정<br>
-      4️⃣ 스터디카페도 만석 → <strong>입시상담실 (3학년만)</strong><br>
-      5️⃣ A그룹 전체 만석 → <strong>1·2학년 + 오후만 신청</strong>한 학생만 B그룹(꿈담터·문향전)<br>
-      ⚠️ 입시상담실은 3학년만 배정 가능
+      1️⃣ <strong>1교시(오후)만 신청한 1·2학년</strong>은 B그룹(꿈담터·문향전)에 먼저 배정, 넘으면 A그룹 빈자리에 배정<br>
+      2️⃣ 나머지 학생은 <strong>선호 교실</strong>에 빈자리가 있으면 선호 교실 (3학년 먼저, 신청 타임이 많은 학생부터)<br>
+      3️⃣ 선호 교실 만석 → <strong>양현재 → 스터디카페 → 추가한 A그룹 학습실 → 입시상담실</strong> 순서로 빈자리 배정<br>
+      4️⃣ 빈자리가 없을 때만 <strong>시간이 겹치지 않는 학생끼리 함께 사용</strong> (3학년은 3학년끼리, 1·2학년은 1·2학년끼리)<br>
+      5️⃣ 그래도 안 되면 타임에 따라 자리를 나눠 배정<br>
+      ⚠️ 입시상담실은 <strong>3학년만</strong> 배정 가능 / 스터디카페 21~25번은 1~2일만 신청한 학생이 사용
     </div>
   </div>
   <button class="btn btn-primary btn-lg" onclick="goTab(1)" style="width:100%;">다음 — 학생 명단 입력 →</button>
@@ -524,7 +523,7 @@ body:not(.mode-vac) #map-filter .btn.active { background: transparent; color: va
       <strong>학년 열</strong>이 없으면 학번 첫 자리로 학년을 알아냅니다. 순번에 <strong>"예시"</strong>라고 적힌 줄은 배치에서 뺍니다.
     </div>
     <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-inp').click()">
-      <input type="file" id="file-inp" accept=".csv,.xlsx,.xls" onchange="handleFile(this.files[0])">
+      <input type="file" id="file-inp" accept=".csv,.xlsx,.xls" onclick="event.stopPropagation()" onchange="handleFile(this.files[0]);this.value=''">
       <div class="drop-icon">📂</div>
       <div class="drop-title">엑셀 / CSV 파일 선택</div>
       <div class="drop-sub">클릭하거나 드래그하세요 · .xlsx .csv 지원</div>
@@ -608,12 +607,16 @@ body:not(.mode-vac) #map-filter .btn.active { background: transparent; color: va
 ══════════════════════════════ */
 let mode = 'sem'; // 'sem' 학기용 | 'vac' 방학용
 let spaces = [
-  {id:1, name:'양현재', cap:85, group:'A'},
-  {id:2, name:'스터디카페', cap:30, group:'A'},
-  {id:3, name:'입시상담실', cap:20, group:'A'},
-  {id:4, name:'꿈담터', cap:20, group:'B'},
-  {id:5, name:'문향전', cap:20, group:'B'},
+  {id:1, base:'양현재', name:'양현재', cap:85, group:'A'},
+  {id:2, base:'스터디카페', name:'스터디카페', cap:25, group:'A'},
+  {id:3, base:'입시상담실', name:'입시상담실', cap:20, group:'A'},
+  {id:4, base:'꿈담터', name:'꿈담터', cap:20, group:'B'},
+  {id:5, base:'문향전', name:'문향전', cap:20, group:'B'},
 ];
+// base는 처음 이름. 화면에서 이름을 바꿔도 신청서에 적힌 이름과 이어 주는 데 쓴다.
+// 학생의 pref에는 base를 저장한다.
+const findRoom = pref => spaces.find(sp=>sp.base===pref) || spaces.find(sp=>sp.name.trim()===pref);
+const prefName = pref => findRoom(pref)?.name.trim() || pref;
 let spaceSid = 6;
 let students = [];
 let manSid = 0;
@@ -666,7 +669,7 @@ function renderSpaces() {
     document.getElementById(g.toLowerCase()+'-spaces').innerHTML = spaces.filter(s=>s.group===g).map(s=>`
       <div class="space-item">
         <div class="space-item-name">
-          <span>${s.name}</span>
+          <span id="space-name-${s.id}">${esc(s.name)}</span>
           <span class="space-badge badge-${g.toLowerCase()}">${g}그룹</span>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
@@ -675,25 +678,31 @@ function renderSpaces() {
           <button style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:16px;padding:2px 4px;" onclick="removeSpace(${s.id})">×</button>
         </div>
         <div style="margin-top:8px;">
-          <input type="text" value="${s.name}" style="font-size:12px;padding:5px 8px;" oninput="spaces.find(x=>x.id===${s.id}).name=this.value">
+          <input type="text" value="${esc(s.name)}" aria-label="학습실 이름" style="font-size:12px;padding:5px 8px;" oninput="renameSpace(${s.id},this.value)">
         </div>
       </div>`).join('');
   });
 }
 function addSpace(g) {
-  spaces.push({id:spaceSid++, name:`학습실${spaceSid-1}`, cap:20, group:g});
-  renderSpaces();
+  const name = `학습실${spaceSid}`;
+  spaces.push({id:spaceSid++, base:name, name, cap:20, group:g});
+  renderSpaces(); renderManual();
 }
 function removeSpace(id) {
   spaces = spaces.filter(s=>s.id!==id);
-  renderSpaces();
+  renderSpaces(); renderManual();
+}
+function renameSpace(id, name) {
+  spaces.find(s=>s.id===id).name = name;
+  document.getElementById('space-name-'+id).textContent = name;
+  renderManual();
 }
 
 /* ══════════════════════════════
    직접 입력
 ══════════════════════════════ */
 function addManualRow() {
-  students.push({id:manSid++, studentId:'', name:'', grade:1, pref:spaces[0]?.name||'', slots:[], times:0, src:'manual'});
+  students.push({id:manSid++, studentId:'', name:'', grade:1, pref:spaces[0]?.base||'', slots:[], times:0, src:'manual'});
   renderManual();
 }
 function renderManual() {
@@ -705,7 +714,7 @@ function renderManual() {
         <select id="man-grade-${s.id}" aria-label="학년" onchange="updMan(${s.id},'grade',+this.value)">
           ${[1,2,3].map(g=>`<option value="${g}" ${s.grade===g?'selected':''}>${g}학년</option>`).join('')}</select>
         <select aria-label="선호 교실" onchange="updMan(${s.id},'pref',this.value)">
-          ${spaces.map(sp=>`<option value="${esc(sp.name)}" ${s.pref===sp.name?'selected':''}>${esc(sp.name)}</option>`).join('')}</select>
+          ${findRoom(s.pref)?'':`<option value="${esc(s.pref)}" selected>${esc(s.pref)||'선호 없음'}</option>`}${spaces.map(sp=>`<option value="${esc(sp.base)}" ${findRoom(s.pref)===sp?'selected':''}>${esc(sp.name)}</option>`).join('')}</select>
         <button class="btn btn-outline btn-sm" onclick="rmMan(${s.id})">삭제</button>
       </div>
       <div class="table-wrap"><table class="vac-slots">
@@ -752,7 +761,10 @@ function renderSampleTable() {
     </tr>`).join('');
 }
 function loadSample() {
-  students = students.filter(s=>s.src!=='sample');
+  if(students.some(s=>s.src!=='sample' && s.name.trim()) && !confirm('입력한 명단을 지우고 샘플 명단으로 바꿀까요?')) return;
+  students = [];
+  renderManual();
+  document.getElementById('upload-preview').innerHTML = '';
   SAMPLE.forEach(s=>students.push({...s,slots:SEM_COLS.slice(0,s.times).map(c=>c.slot),id:manSid++,src:'sample'}));
   runAlloc();
 }
@@ -767,7 +779,7 @@ function handleFile(file) {
   else{r.onload=e=>{const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});parseCSV(XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]]));};r.readAsArrayBuffer(file);}
 }
 function parseCSV(text) {
-  students = students.filter(s=>s.src!=='excel');
+  students = students.filter(s=>s.src==='manual'); // 샘플 학생도 함께 뺀다
   const lines = text.trim().split('\n').filter(l=>l.trim());
   if(lines.length < 2) return;
 
@@ -804,6 +816,7 @@ function parseCSV(text) {
   }
   const oddMarks = new Map();
   let exampleCnt = 0;
+  const noName = [], longName = [];
 
   lines.slice(1).forEach((line,i)=>{
     const cols = line.split(',').map(c=>c.trim().replace(/^"|"$/g,''));
@@ -814,11 +827,16 @@ function parseCSV(text) {
     const gradeRaw = iGrade>=0 ? cols[iGrade]||'' : '';
     const grade = parseInt(gradeRaw.replace(/[^0-9]/g,'')) || gradeFromId(studentId) || 1;
     const prefRaw = iPref>=0  ? cols[iPref]||''  : cols[3] || '';
-    const pref  = spaces.find(sp=>sp.name===prefRaw.replace(/\s/g,''))?.name || prefRaw;
+    const prefKey = prefRaw.replace(/\s/g,'');
+    const pref  = (spaces.find(sp=>sp.name.replace(/\s/g,'')===prefKey) || spaces.find(sp=>sp.base===prefKey))?.base || prefRaw;
     let times   = iTimes>=0 ? parseInt(cols[iTimes])||0 : 0;
 
-    // 이름 없거나 너무 길면 스킵
-    if(!name || name.length > 15) return;
+    // 이름이 없거나 너무 길면 빼되, 학생이 적은 줄로 보이면 알려 준다
+    if(!name || name.length > 15) {
+      const filled = studentId || slotCols.some(({idx})=>VAC_YES.has((cols[idx]||'').toLowerCase()));
+      if(filled && !/예시/.test(cols[iSeq]||'')) (name ? longName : noName).push(rowLabel(studentId, i+2));
+      return;
+    }
     if(/예시/.test((cols[iSeq]||'')+studentId+name)) { exampleCnt++; return; }
 
     // 슬롯 목록 파싱
@@ -835,12 +853,31 @@ function parseCSV(text) {
 
     students.push({id:manSid++, studentId, name, grade, pref, times, slots, noSlot:slotCols.length>0&&!slots.length, src:'excel'});
   });
+  // 같은 학생이 두 번 있으면 마지막 줄만 사용
+  const excel = students.filter(s=>s.src==='excel'), last = new Map();
+  excel.forEach(s=>{ if(s.studentId) last.set(s.studentId+'/'+s.name, s); });
+  const dups = excel.filter(s=>s.studentId && last.get(s.studentId+'/'+s.name)!==s);
+  students = students.filter(s=>!dups.includes(s));
+
   const warnings = [];
+  if(noName.length) warnings.push(noNameWarning(noName));
+  if(longName.length) warnings.push(`이름이 15자를 넘어 배치에서 뺀 줄이 ${longName.length}개 있어요: ${longName.join(', ')}. 이름을 줄여 다시 올려주세요.`);
+  if(dups.length) warnings.push(`중복: 같은 학생이 두 번 이상 있어 마지막 줄만 사용해요 (${dups.length}줄 제외): ${[...new Set(dups.map(s=>`${s.studentId} ${s.name}`))].join(', ')}`);
+  warnings.push(...sameIdWarnings(students.filter(s=>s.src==='excel')));
   if(exampleCnt) warnings.push(`예시 줄 ${exampleCnt}개를 배치에서 뺐어요.`);
   if(oddMarks.size) warnings.push(`알 수 없는 표시는 신청하지 않은 것으로 처리했어요: ${[...oddMarks].map(([v,n])=>`"${v}" ${n}칸`).join(', ')}. 신청한 칸에는 1을 적어주세요.`);
   const noSlot = students.filter(s=>s.noSlot).length;
   if(noSlot) warnings.push(`신청한 타임이 없는 학생 ${noSlot}명은 배치되지 않아요.`);
   renderUploadPreview(warnings);
+}
+// 명단 안내 문구 (학기용·방학용 공통)
+const rowLabel = (studentId, row) => studentId ? `학번 ${studentId}` : `${row}번째 줄`;
+const noNameWarning = rows => `이름이 비어 있어 배치에서 뺀 줄이 ${rows.length}개 있어요: ${rows.join(', ')}. 이름을 적어 다시 올려주세요.`;
+function sameIdWarnings(list) {
+  const byId = new Map();
+  list.forEach(s=>{ if(s.studentId) byId.set(s.studentId, (byId.get(s.studentId)||new Set()).add(s.name)); });
+  const bad = [...byId].filter(([,names])=>names.size>1).map(([id,names])=>`${id} (${[...names].join(', ')})`);
+  return bad.length ? [`학번은 같은데 이름이 다른 학생이 있어요. 각각 자리를 받으니 확인해주세요: ${bad.join(', ')}`] : [];
 }
 // 학번 첫 자리가 학년 (예: 20301 → 2학년)
 function gradeFromId(id) {
@@ -857,10 +894,10 @@ function renderUploadPreview(warnings=[]) {
         <thead><tr><th>#</th><th>학번</th><th>이름</th><th>학년</th><th>선호교실</th><th>타임수</th></tr></thead>
         <tbody>${v.map((s,i)=>`<tr>
           <td style="font-family:'DM Mono',monospace;color:var(--text3)">${i+1}</td>
-          <td style="font-family:'DM Mono',monospace;color:var(--text3)">${s.studentId||'-'}</td>
-          <td style="font-weight:600">${s.name}</td>
+          <td style="font-family:'DM Mono',monospace;color:var(--text3)">${esc(s.studentId)||'-'}</td>
+          <td style="font-weight:600">${esc(s.name)}</td>
           <td><span class="tag tag-${s.grade}">${s.grade}학년</span></td>
-          <td>${s.pref||'<span style="color:var(--text3)">미지정</span>'}</td>
+          <td>${esc(prefName(s.pref))||'<span style="color:var(--text3)">미지정</span>'}</td>
           <td><span style="font-family:'DM Mono',monospace;font-weight:700;color:var(--accent2)">${s.times}</span></td>
         </tr>`).join('')}</tbody>
       </table></div>
@@ -881,94 +918,6 @@ function isAfternoonOnly(stu) {
   if(stu.slots&&stu.slots.length>0) return stu.slots.every(sl=>sl.includes('오후'));
   return false;
 }
-function slotsOverlap(a, b) {
-  if(!a||!a.length||!b||!b.length) return false;
-  return a.some(s=>b.includes(s));
-}
-
-/* ══════════════════════════════
-   슬롯 단위 배정 엔진
-   한 학생이 슬롯마다 다른 자리를 받을 수 있음
-   예) 월오후→10번, 화오후→20번
-══════════════════════════════ */
-
-// 자리 풀: 각 자리는 {seatNum, slotOccupants: {슬롯→학생id}}
-function makeSeatPool(nums) {
-  return nums.map(n => ({seatNum: n, slotOcc: {}}));
-}
-
-/* ──────────────────────────────
-   쉐어 규칙
-   ─ mode='single'  : 1인 1석 (한 자리에 모든 슬롯)
-   ─ mode='share'   : 슬롯별 다른 자리 허용
-   ─ grade3Single   : 9타임 이상 고3 → 반드시 single
-   ─ 고3끼리만 쉐어 / 1·2학년끼리만 쉐어 (학년 교차 불가)
-────────────────────────────── */
-
-// 이 학생이 특정 슬롯에서 이 자리를 쓸 수 있는지
-// existOcc: 현재 그 슬롯의 점유자 (없으면 null)
-function canShareSlot(existOcc, stu) {
-  if(!existOcc) return true;           // 빈 슬롯 → 항상 OK
-  return false;                         // 이미 점유 → 불가 (1슬롯 1인)
-}
-
-// 이 자리에 이 학생이 앉을 수 있는지 (쉐어 학년 제한)
-// seat.slotOcc 에 이미 있는 학생들과 학년 호환 여부 검사
-function gradeCompatible(seat, stu) {
-  const others = Object.values(seat.slotOcc);
-  if(others.length === 0) return true;
-  const stu3 = stu.grade === 3;
-  const others3 = others.some(o => o.grade === 3);
-  // 고3 ↔ 1·2학년 교차 불가
-  if(stu3 && !others3) return false;
-  if(!stu3 && others3) return false;
-  return true;
-}
-
-// ── 모드1: 1인 1석 (한 자리에 모든 슬롯 배정) ──
-function assignOneSeat(seatPool, stu) {
-  const slots = stu.slots||[];
-  if(slots.length===0) return null;
-
-  for(const seat of seatPool) {
-    // 학년 호환 확인
-    if(!gradeCompatible(seat, stu)) continue;
-    // 모든 슬롯이 빈지 확인
-    const allFree = slots.every(sl => !seat.slotOcc[sl]);
-    if(!allFree) continue;
-    // 배정
-    const slotAssign = {};
-    slots.forEach(sl => {
-      seat.slotOcc[sl] = stu;
-      slotAssign[sl] = seat.seatNum;
-    });
-    return slotAssign;
-  }
-  return null;
-}
-
-// ── 모드2: 슬롯별 분산 배정 (자리 이동 허용) ──
-function assignSlots(seatPool, stu, _unused) {
-  const slots = stu.slots||[];
-  if(slots.length===0) return null;
-
-  // 모든 타임의 자리를 찾은 뒤에만 차지한다
-  const picked = {};
-  for(const slot of slots) {
-    const seat = seatPool.find(x=>!x.slotOcc[slot] && gradeCompatible(x, stu));
-    if(!seat) return null;
-    picked[slot] = seat;
-  }
-  const slotAssign = {};
-  slots.forEach(slot=>{ picked[slot].slotOcc[slot] = stu; slotAssign[slot] = picked[slot].seatNum; });
-  return slotAssign;
-}
-
-// 9타임 이상 고3: 반드시 1인 1석
-function isGrade3Fixed(stu) {
-  return stu.grade === 3 && (stu.times||0) >= 9;
-}
-
 // 슬롯별 자리 다를 수 있으므로 "대표 자리번호" = 가장 많이 사용하는 번호
 function getPrimarySeat(slotAssign) {
   if(!slotAssign) return '-';
@@ -995,176 +944,24 @@ function formatSlotAssign(slotAssign) {
 }
 
 /* ══════════════════════════════
-   양현재 배치 (85석)
-   zoneA: 1~39번 (고3 우선)
-   zoneB: 40~77번
-   zoneC: 80~85번
-   special: 78·79번 (1·2학년 전용)
+   학습실별 좌석과 구역
+   양현재: A 1~39 (고3 우선), B 40~77, special 78·79 (1·2학년 전용), C 80번부터
+   스터디카페: fixed 1~8, share 9~15, general 16~20, shortday 21~25 (1~2일 신청자), overflow 26번부터
+   정원이 N이면 1~N번 좌석을 쓴다.
 ══════════════════════════════ */
-function allocYanghyunjae(candidates, sorted) {
-  const seatsA = makeSeatPool(Array.from({length:39},(_,i)=>i+1));
-  const seatsB = makeSeatPool(Array.from({length:38},(_,i)=>40+i));
-  const seatsC = makeSeatPool(Array.from({length:6}, (_,i)=>80+i));
-  const seatsS = makeSeatPool([78,79]);
-  const assigned = new Set();
-  const results  = []; // {stu, seatZone, slotAssign, seatNum}
-
-  function place(pool, stu, zone, mode) {
-    // mode: 'single'=1인1석, 'share'=슬롯분산
-    const sa = mode==='single'
-      ? assignOneSeat(pool, stu)
-      : assignSlots(pool, stu);
-    if(sa) {
-      assigned.add(stu.id);
-      const allSlotNums = Object.values(sa);
-      const uniqueSeats = new Set(allSlotNums).size;
-      results.push({...stu, seatZone:zone, slotAssign:sa,
-        seatNum:getPrimarySeat(sa),
-        isShared: uniqueSeats > 1 || (() => {
-          const rep = pool.find(s=>s.seatNum==getPrimarySeat(sa));
-          return rep ? Object.keys(rep.slotOcc).length > stu.slots.length : false;
-        })()
-      });
-      return true;
-    }
-    return false;
-  }
-
-  function tryZones(stu, zones, mode) {
-    for(const {pool, zone} of zones) {
-      if(place(pool, stu, zone, mode)) return true;
-    }
-    return false;
-  }
-
-  const aZones = [{pool:seatsA,zone:'A'},{pool:seatsB,zone:'B'},{pool:seatsC,zone:'C'}];
-  const sZones = [{pool:seatsS,zone:'special'}, ...aZones];
-
-  // ── 1차: 전원 1인 1석 시도 ──
-  // 고3 (9타임↑ 먼저, 그 다음 8타임↓)
-  for(const stu of sorted) {
-    if(!candidates.has(stu.id)||stu.grade!==3) continue;
-    tryZones(stu, aZones, 'single');
-  }
-  // 1·2학년
-  for(const stu of sorted) {
-    if(!candidates.has(stu.id)||assigned.has(stu.id)||stu.grade>2) continue;
-    tryZones(stu, sZones, 'single');
-  }
-
-  // ── 2차: 1인 1석 실패한 학생 → 쉐어 시도 ──
-  // 9타임↑ 고3: 1인 1석 원칙 유지 → 슬롯분산만 허용 (자리 이동은 OK, 공유는 불가)
-  for(const stu of sorted) {
-    if(!candidates.has(stu.id)||assigned.has(stu.id)||stu.grade!==3) continue;
-    if(isGrade3Fixed(stu)) {
-      // 9타임↑: 슬롯분산(자리이동) 허용, 타인과 공유 불가 → gradeCompatible이 고3끼리만 허용
-      tryZones(stu, aZones, 'share');
-    }
-  }
-  // 8타임↓ 고3: 3학년끼리 쉐어 허용 (gradeCompatible 내에서 자동 처리)
-  for(const stu of sorted) {
-    if(!candidates.has(stu.id)||assigned.has(stu.id)||stu.grade!==3) continue;
-    if(!isGrade3Fixed(stu)) tryZones(stu, aZones, 'share');
-  }
-  // 1·2학년: 서로 쉐어 허용
-  for(const stu of sorted) {
-    if(!candidates.has(stu.id)||assigned.has(stu.id)||stu.grade===3) continue;
-    tryZones(stu, sZones, 'share');
-  }
-
-  // zone별 분류
-  const zoneA   = results.filter(r=>r.seatZone==='A');
-  const zoneB   = results.filter(r=>r.seatZone==='B');
-  const zoneC   = results.filter(r=>r.seatZone==='C');
-  const special = results.filter(r=>r.seatZone==='special');
-
-  return {zoneA, zoneB, zoneC, special, assigned,
-          all:results, seatsA, seatsB, seatsC, seatsS};
+function semZone(base, n) {
+  if(base==='양현재') return n<=39 ? 'A' : n<=77 ? 'B' : n<=79 ? 'special' : 'C';
+  if(base==='스터디카페') return n<=8 ? 'fixed' : n<=15 ? 'share' : n<=20 ? 'general' : n<=25 ? 'shortday' : 'overflow';
+  return 'all';
 }
-
-/* ══════════════════════════════
-   스터디카페 배치 (30석)
-   고정 1~8번(8석), 쉐어 9~15번(7자리)
-   일반 16~20번(5석), 단기 21~25번(5석), 나머지 26~30번(5석)
-══════════════════════════════ */
-function allocStudyCafe(candidates, sorted) {
-  const fixedPool    = makeSeatPool([1,2,3,4,5,6,7,8]);
-  const sharePool    = makeSeatPool([9,10,11,12,13,14,15]);
-  const generalPool  = makeSeatPool([16,17,18,19,20]);
-  const shortDayPool = makeSeatPool([21,22,23,24,25]);
-  // 26~30번은 배치 제외
-
-  const assigned = new Set();
-  const results  = [];
-
-  function placeSC(pool, stu, zone, mode) {
-    const sa = mode==='single' ? assignOneSeat(pool, stu) : assignSlots(pool, stu);
-    if(sa) {
-      assigned.add(stu.id);
-      results.push({...stu, seatZone:zone, slotAssign:sa, seatNum:getPrimarySeat(sa), isShared: new Set(Object.values(sa)).size > 1});
-      return true;
-    }
-    return false;
-  }
-
-  function tryPoolsSC(stu, poolList, mode) {
-    for(const {pool, zone} of poolList) {
-      if(placeSC(pool, stu, zone, mode)) return true;
-    }
-    return false;
-  }
-
-  const isShortDay = stu => {
-    const days = getUniqueDays(stu.slots);
-    return stu.slots&&stu.slots.length>0 ? days<=2 : stu.times<=2;
-  };
-
-  const allPools = (stu) => [
-    {pool:fixedPool,zone:'fixed'},
-    {pool:sharePool,zone:'share'},
-    ...(isShortDay(stu)?[{pool:shortDayPool,zone:'shortday'}]:[]),
-    {pool:generalPool,zone:'general'},
-  ];
-
-  // ── 1차: 전원 1인 1석 시도 ──
-  // 고3 먼저 (9타임↑ 우선)
-  for(const stu of sorted) {
-    if(!candidates.has(stu.id)||stu.grade!==3) continue;
-    tryPoolsSC(stu, allPools(stu), 'single');
-  }
-  // 1·2학년
-  for(const stu of sorted) {
-    if(!candidates.has(stu.id)||assigned.has(stu.id)||stu.grade===3) continue;
-    tryPoolsSC(stu, allPools(stu), 'single');
-  }
-
-  // ── 2차: 9타임↑ 고3 → 슬롯분산 (자리이동, 타인공유 불가) ──
-  for(const stu of sorted) {
-    if(!candidates.has(stu.id)||assigned.has(stu.id)||stu.grade!==3) continue;
-    if(isGrade3Fixed(stu)) tryPoolsSC(stu, allPools(stu), 'share');
-  }
-  // ── 3차: 8타임↓ 고3 → 3학년끼리 쉐어 ──
-  for(const stu of sorted) {
-    if(!candidates.has(stu.id)||assigned.has(stu.id)||stu.grade!==3) continue;
-    if(!isGrade3Fixed(stu)) tryPoolsSC(stu, allPools(stu), 'share');
-  }
-  // ── 4차: 1·2학년 → 서로 쉐어 ──
-  for(const stu of sorted) {
-    if(!candidates.has(stu.id)||assigned.has(stu.id)||stu.grade===3) continue;
-    tryPoolsSC(stu, allPools(stu), 'share');
-  }
-
-  return {
-    fixed:    results.filter(r=>r.seatZone==='fixed'),
-    share:    results.filter(r=>r.seatZone==='share'),
-    general:  results.filter(r=>r.seatZone==='general'),
-    shortDay: results.filter(r=>r.seatZone==='shortday'),
-    overflow: [], // 26~30번 배치 제외
-    all: results, assigned,
-    fixedPool, sharePool, generalPool, shortDayPool,
-    shareSeats: sharePool, fixedSeats: fixedPool,
-    generalSeats: generalPool, shortDaySeats: shortDayPool,
-  };
+// 이 학생이 이 학습실에서 앉을 수 있는 좌석을 우선순위대로
+function semSeatsFor(stu, room) {
+  let zones = ['all'];
+  if(room.group==='B') return [];
+  if(room.base==='입시상담실' && stu.grade!==3) return [];
+  if(room.base==='양현재') zones = stu.grade===3 ? ['A','B','C'] : ['special','A','B','C'];
+  if(room.base==='스터디카페') zones = ['fixed','share', ...(getUniqueDays(stu.slots)<=2?['shortday']:[]), 'general','overflow'];
+  return zones.flatMap(z=>room.seats.filter(x=>x.zone===z));
 }
 
 /* ══════════════════════════════
@@ -1172,203 +969,105 @@ function allocStudyCafe(candidates, sorted) {
 ══════════════════════════════ */
 function runAlloc() {
   if(mode==='vac') return vacRun();
-  const valid = students.filter(s=>s.name.trim());
-  if(!valid.length){alert('학생 명단을 먼저 입력해주세요.');return;}
+  if(!students.some(s=>s.name.trim())){alert('학생 명단을 먼저 입력해주세요.');return;}
+  const roomNames = spaces.map(sp=>sp.name.trim());
+  if(roomNames.some(n=>!n) || new Set(roomNames).size<roomNames.length) {
+    alert('학습실 이름이 비어 있거나 서로 같아요. "학습 공간 설정"에서 이름을 확인해주세요.'); goTab(0); return;
+  }
 
-  const yhId = spaces.find(s=>s.name==='양현재')?.id;
-  const scId = spaces.find(s=>s.name==='스터디카페')?.id;
-  const isId = spaces.find(s=>s.name==='입시상담실')?.id;
-  const gdId = spaces.find(s=>s.name==='꿈담터')?.id;
-  const mhId = spaces.find(s=>s.name==='문향전')?.id;
-  const IS_CAP = spaces.find(s=>s.id===isId)?.cap||20;
-  const GD_CAP = spaces.find(s=>s.id===gdId)?.cap||20;
-  const MH_CAP = spaces.find(s=>s.id===mhId)?.cap||20;
+  // 결과는 배치할 때의 학습실 설정으로 남긴다 (나중에 설정을 바꿔도 결과가 달라지지 않도록)
+  const rooms = spaces.map(sp=>{
+    const cap = Math.max(0, Math.floor(sp.cap)||0);
+    return {...sp, name:sp.name.trim(), cap, seats:Array.from({length:cap},(_,i)=>({n:i+1, zone:semZone(sp.base,i+1), occ:{}, users:new Map()}))};
+  });
+  const valid = students.filter(s=>s.name.trim()).map(s=>({...s, pref:prefName(s.pref)}));
+  const noSlot = s => !s.slots || !s.slots.length;
+  const sorted = valid.filter(s=>!noSlot(s)).sort((a,b)=>
+    b.times-a.times || (a.studentId||'').localeCompare(b.studentId||''));
 
-  const noSlot = s => s.noSlot || (s.src==='manual' && !s.slots.length);
-  const sorted = valid.filter(s=>!noSlot(s)).sort((a,b)=>{
-    if(b.times!==a.times) return b.times-a.times;
-    return (a.studentId||'').localeCompare(b.studentId||'');
+  const placed = new Map(); // 학생 id → {타임: {room, seat}}
+  const put = (stu, pick) => {
+    placed.set(stu.id, Object.fromEntries(stu.slots.map(sl=>{
+      const hit = pick(sl);
+      hit.seat.occ[sl] = stu.id;
+      hit.seat.users.set(stu.id, stu.grade);
+      return [sl, hit];
+    })));
+  };
+  const seatsIn = (stu, list) => list.flatMap(room=>semSeatsFor(stu,room).map(seat=>({room,seat})));
+  const putOne = (stu, list, ok) => {
+    if(placed.has(stu.id)) return;
+    const hit = seatsIn(stu, list).find(c=>ok(c.seat));
+    if(hit) put(stu, ()=>hit);
+  };
+  const empty = seat => !seat.users.size;
+
+  // 선호 교실이 아닐 때의 순서: 양현재 → 스터디카페 → 추가한 학습실 → 입시상담실
+  const rank = {'양현재':0, '스터디카페':1, '입시상담실':3};
+  const roomsA = rooms.filter(r=>r.group==='A').sort((a,b)=>(rank[a.base]??2)-(rank[b.base]??2));
+  const prefFirst = (stu, list=roomsA) => [...list].sort((a,b)=>(b.name===stu.pref)-(a.name===stu.pref));
+
+  /* ── 1단계: 1교시(오후)만 신청한 1·2학년 → B그룹 ── */
+  const roomsB = rooms.filter(r=>r.group==='B');
+  const early = sorted.filter(s=>s.grade<=2 && isAfternoonOnly(s));
+  early.forEach(stu=>{
+    const hit = roomsB.flatMap(room=>room.seats.map(seat=>({room,seat}))).find(c=>empty(c.seat));
+    if(hit) put(stu, ()=>hit);
   });
 
-  const globalAssigned = new Set();
-  const detail = {yanghyunjae:null, studycafe:null, ipsang:[], gdamter:[], munhyangjeon:[]};
+  /* ── 2단계: 빈자리에 한 명씩. 선호 교실 → 다른 교실 → B그룹에서 넘친 학생 ── */
+  const rest = sorted.filter(s=>!early.includes(s));
+  const g3 = s => s.grade===3;
+  [...rest.filter(g3), ...rest.filter(s=>!g3(s))].forEach(stu=>putOne(stu, roomsA.filter(r=>r.name===stu.pref), empty));
+  rest.forEach(stu=>putOne(stu, roomsA, empty));
+  early.forEach(stu=>putOne(stu, prefFirst(stu), empty));
 
-  /* ── 0단계: 1·2학년 + 오후만 → 꿈담터·문향전 ── */
-  const bGroupOnly = new Set(sorted.filter(s=>s.grade<=2&&isAfternoonOnly(s)).map(s=>s.id));
-  for(const stu of sorted) {
-    if(!bGroupOnly.has(stu.id)) continue;
-    if(detail.gdamter.length<GD_CAP) {
-      detail.gdamter.push({...stu, seatNum:detail.gdamter.length+1, slotAssign:null});
-      globalAssigned.add(stu.id);
-    } else if(detail.munhyangjeon.length<MH_CAP) {
-      detail.munhyangjeon.push({...stu, seatNum:detail.munhyangjeon.length+1, slotAssign:null});
-      globalAssigned.add(stu.id);
+  /* ── 3단계: 빈자리가 없는 학생만 함께 사용. 입시상담실은 함께 쓰지 않는다 ── */
+  const roomsShare = roomsA.filter(r=>r.base!=='입시상담실');
+  // 고3은 고3끼리, 1·2학년은 1·2학년끼리만 한 자리를 함께 쓴다
+  const mates = (seat, stu) => [...seat.users.values()].every(g=>(g===3)===(stu.grade===3));
+  const waiting = [s=>g3(s)&&s.times>=9, s=>g3(s)&&s.times<9, s=>!g3(s)].flatMap(f=>sorted.filter(f));
+  waiting.forEach(stu=>putOne(stu, prefFirst(stu,roomsShare), seat=>mates(seat,stu) && stu.slots.every(sl=>!seat.occ[sl])));
+
+  // 한 자리로 안 되면 타임별로 자리를 옮긴다. 한 학습실 안에서 먼저, 그다음 여러 학습실에서
+  const putSplit = (stu, list) => {
+    if(placed.has(stu.id)) return;
+    const seats = seatsIn(stu, list).filter(c=>mates(c.seat,stu)), picked = {};
+    for(const sl of stu.slots) {
+      const hit = Object.values(picked).find(c=>!c.seat.occ[sl]) || seats.find(c=>!c.seat.occ[sl]);
+      if(!hit) return;
+      picked[sl] = hit;
     }
-  }
+    put(stu, sl=>picked[sl]);
+  };
+  waiting.forEach(stu=>prefFirst(stu,roomsShare).forEach(room=>putSplit(stu,[room])));
+  waiting.forEach(stu=>putSplit(stu, prefFirst(stu,roomsShare)));
 
-  /* ── 1단계: 선호 교실 배치 ── */
-  const sortedExB = sorted.filter(s=>!bGroupOnly.has(s.id));
-  const yhCand = new Set(sortedExB.filter(s=>s.pref==='양현재').map(s=>s.id));
-  const scCand = new Set(sortedExB.filter(s=>s.pref==='스터디카페'||s.pref==='스터디 카페').map(s=>s.id));
-  const isCand = new Set(sortedExB.filter(s=>s.pref==='입시상담실'&&s.grade===3).map(s=>s.id));
-
-  const yhResult = allocYanghyunjae(yhCand, sortedExB);
-  yhResult.assigned.forEach(id=>globalAssigned.add(id));
-  detail.yanghyunjae = yhResult;
-
-  const scResult = allocStudyCafe(scCand, sortedExB);
-  scResult.assigned.forEach(id=>globalAssigned.add(id));
-  detail.studycafe = scResult;
-
-  for(const stu of sortedExB) {
-    if(!isCand.has(stu.id)||globalAssigned.has(stu.id)) continue;
-    if(detail.ipsang.length>=IS_CAP) break;
-    detail.ipsang.push({...stu, seatNum:detail.ipsang.length+1});
-    globalAssigned.add(stu.id);
-  }
-
-  /* ── 2단계: 미배정 → addToYH·addToSC·addToIS ── */
-  // addToYH: mode='single'|'share'
-  function addToYH(stu, mode) {
-    if(globalAssigned.has(stu.id)) return false;
-    const zones = stu.grade===3
-      ? [{pool:yhResult.seatsA,zone:'A'},{pool:yhResult.seatsB,zone:'B'},{pool:yhResult.seatsC,zone:'C'}]
-      : [{pool:yhResult.seatsS,zone:'special'},{pool:yhResult.seatsA,zone:'A'},{pool:yhResult.seatsB,zone:'B'},{pool:yhResult.seatsC,zone:'C'}];
-    for(const {pool,zone} of zones) {
-      const sa = mode==='single' ? assignOneSeat(pool,stu) : assignSlots(pool,stu);
-      if(sa) {
-        const obj = {...stu, seatZone:zone, slotAssign:sa, seatNum:getPrimarySeat(sa)};
-        globalAssigned.add(stu.id);
-        if(zone==='A') detail.yanghyunjae.zoneA.push(obj);
-        else if(zone==='B') detail.yanghyunjae.zoneB.push(obj);
-        else if(zone==='C') detail.yanghyunjae.zoneC.push(obj);
-        else detail.yanghyunjae.special.push(obj);
-        detail.yanghyunjae.all.push(obj);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function addToSC(stu, mode) {
-    if(globalAssigned.has(stu.id)) return false;
-    const days = getUniqueDays(stu.slots);
-    const isShort = stu.slots&&stu.slots.length>0 ? days<=2 : stu.times<=2;
-    const pools = [
-      {pool:scResult.fixedPool,zone:'fixed'},
-      {pool:scResult.sharePool,zone:'share'},
-      ...(isShort?[{pool:scResult.shortDayPool,zone:'shortday'}]:[]),
-      {pool:scResult.generalPool,zone:'general'},
-    ];
-    for(const {pool,zone} of pools) {
-      const sa = mode==='single' ? assignOneSeat(pool,stu) : assignSlots(pool,stu);
-      if(sa) {
-        const obj = {...stu, seatZone:zone, slotAssign:sa, seatNum:getPrimarySeat(sa)};
-        globalAssigned.add(stu.id);
-        detail.studycafe.all.push(obj);
-        const key = zone==='fixed'?'fixed':zone==='share'?'share':zone==='shortday'?'shortDay':'general';
-        if(detail.studycafe[key]) detail.studycafe[key].push(obj);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function addToIS(stu) {
-    if(stu.grade!==3||detail.ipsang.length>=IS_CAP) return false;
-    detail.ipsang.push({...stu, seatNum:detail.ipsang.length+1});
-    globalAssigned.add(stu.id);
-    return true;
-  }
-// 2-1: 1인 1석 우선 (전원)
-  for(const stu of sortedExB) {
-    if(globalAssigned.has(stu.id)) continue;
-    if(addToYH(stu,'single')) continue;
-    if(addToSC(stu,'single')) continue;
-    addToIS(stu);
-  }
-  // 2-2: 9타임↑ 고3 → 슬롯분산 (자리이동 OK, 타인공유 불가)
-  for(const stu of sortedExB) {
-    if(globalAssigned.has(stu.id)||!isGrade3Fixed(stu)) continue;
-    if(addToYH(stu,'share')) continue;
-    if(addToSC(stu,'share')) continue;
-    addToIS(stu);
-  }
-  // 2-3: 8타임↓ 고3끼리 쉐어
-  for(const stu of sortedExB) {
-    if(globalAssigned.has(stu.id)||stu.grade!==3||isGrade3Fixed(stu)) continue;
-    if(addToYH(stu,'share')) continue;
-    if(addToSC(stu,'share')) continue;
-    addToIS(stu);
-  }
-  // 2-4: 1·2학년끼리 쉐어
-  for(const stu of sortedExB) {
-    if(globalAssigned.has(stu.id)||stu.grade===3) continue;
-    if(addToYH(stu,'share')) continue;
-    addToSC(stu,'share');
-  }
-
-  // 2-5: 한 학습실로는 모든 타임이 채워지지 않는 학생 → 양현재와 스터디카페에 타임별로 나눠 배정
-  for(const stu of sortedExB) {
-    if(globalAssigned.has(stu.id)||!stu.slots||!stu.slots.length) continue;
-    const yh = [[yhResult.seatsA,'A','zoneA'],[yhResult.seatsB,'B','zoneB'],[yhResult.seatsC,'C','zoneC']];
-    if(stu.grade!==3) yh.unshift([yhResult.seatsS,'special','special']);
-    const sc = [[scResult.fixedPool,'fixed','fixed'],[scResult.sharePool,'share','share'],[scResult.generalPool,'general','general']];
-    if(getUniqueDays(stu.slots)<=2) sc.splice(2,0,[scResult.shortDayPool,'shortday','shortDay']);
-    const rooms = [[detail.yanghyunjae,yh],[detail.studycafe,sc]];
-    if(stu.pref==='스터디카페'||stu.pref==='스터디 카페') rooms.reverse();
-    const seats = rooms.flatMap(([room,zones])=>zones.flatMap(([pool,zone,key])=>pool.map(seat=>({seat,room,zone,key}))));
-
-    const picked = {};
-    for(const slot of stu.slots) {
-      const free = c => !c.seat.slotOcc[slot] && gradeCompatible(c.seat, stu);
-      const hit = Object.values(picked).find(free) || seats.find(free);
-      if(!hit) break;
-      picked[slot] = hit;
-    }
-    if(Object.keys(picked).length<stu.slots.length) continue;
-    stu.slots.forEach(slot=>{ picked[slot].seat.slotOcc[slot] = stu; });
-    rooms.forEach(([room])=>{
-      const slots = stu.slots.filter(slot=>picked[slot].room===room);
-      if(!slots.length) return;
-      const slotAssign = Object.fromEntries(slots.map(slot=>[slot, picked[slot].seat.seatNum]));
-      const seatNum = getPrimarySeat(slotAssign);
-      const main = Object.values(picked).find(c=>c.room===room && c.seat.seatNum==seatNum);
-      const obj = {...stu, slots, times:slots.length, seatZone:main.zone, slotAssign, seatNum};
-      room[main.key].push(obj);
-      room.all.push(obj);
-    });
-    globalAssigned.add(stu.id);
-  }
-
-  /* ── 3단계: 여전히 미배정 → 꿈담터·문향전 (B그룹 only 아닌 학생도 허용) ── */
-  // 꿈담터·문향전 자리가 남아있고 오후만 신청 1·2학년이면 배정
-  // 이미 위에서 처리했으므로 추가 미배정은 B그룹 조건 안 맞는 학생들
-  // → 미배정 사유 표시만
-
-  /* ── 최종 미배정 ── */
-  const unassigned = valid.filter(s=>!globalAssigned.has(s.id)).map(s=>{
-    let reason = '전체 만석 (슬롯 쉐어 후에도 자리 부족)';
-    if(noSlot(s)) reason = '신청한 타임 없음';
-    else if(bGroupOnly.has(s.id)) reason = '꿈담터·문향전 만석';
-    else if(s.grade===3) reason = 'A그룹 전체 만석 (3학년·B그룹 불가)';
-    else if(!isAfternoonOnly(s)) reason = 'A그룹 전체 만석 (야간 포함)';
-    return {...s, reason};
+  /* ── 결과 정리 ── */
+  const roomAssign = {};
+  rooms.forEach(room=>{
+    roomAssign[room.id] = valid.filter(s=>placed.has(s.id)).map(s=>{
+      const at = placed.get(s.id);
+      const slots = s.slots.filter(sl=>at[sl].room===room);
+      if(!slots.length) return null;
+      const slotAssign = Object.fromEntries(slots.map(sl=>[sl, at[sl].seat.n]));
+      const seatNum = +getPrimarySeat(slotAssign);
+      return {...s, slots, times:slots.length, slotAssign, seatNum, seatZone:semZone(room.base, seatNum),
+        isShared:slots.some(sl=>at[sl].seat.users.size>1)};
+    }).filter(Boolean).sort((a,b)=>a.seatNum-b.seatNum);
   });
+  const unassigned = valid.filter(s=>!placed.has(s.id)).map(s=>({...s, reason:
+    noSlot(s) ? '신청한 타임 없음' : s.grade===3 ? 'A그룹 전체 만석 (3학년은 B그룹 불가)'
+    : isAfternoonOnly(s) ? 'A·B그룹 전체 만석' : 'A그룹 전체 만석 (야간 포함은 B그룹 불가)'}));
 
-  const roomAssign={};
-  spaces.forEach(s=>roomAssign[s.id]=[]);
-  if(yhId) roomAssign[yhId]=detail.yanghyunjae?.all||[];
-  if(scId) roomAssign[scId]=detail.studycafe?.all||[];
-  if(isId) roomAssign[isId]=detail.ipsang||[];
-  if(gdId) roomAssign[gdId]=detail.gdamter||[];
-  if(mhId) roomAssign[mhId]=detail.munhyangjeon||[];
-
-  lastResult = {roomAssign, unassigned, valid, total:valid.length, detail};
+  const usable = {}, usedSeats = {};
+  rooms.forEach(r=>{ usable[r.base] = new Set(r.seats.map(x=>x.n)); usedSeats[r.id] = r.seats.filter(x=>x.users.size).length; });
+  lastResult = {roomAssign, unassigned, valid, total:valid.length, usable, usedSeats, spaces:rooms.map(({seats,...sp})=>sp)};
+  mapSlotFilter = 'all';
   renderResult(lastResult);
   renderDashboard(lastResult);
+  vacRefreshMap();
   goTab(2);
-  // 배치도 탭 데이터 사전 준비 (탭 전환 시 빠르게 표시)
 }
 function tryRun() {
   const v = students.filter(s=>s.name.trim());
@@ -1386,7 +1085,7 @@ function barColor(pct) {
 }
 function gradeTag(g) { return `<span class="tag tag-${g}">${g}학년</span>`; }
 
-function renderResult({roomAssign, unassigned, valid, total, detail}) {
+function renderResult({roomAssign, unassigned, valid, total, spaces, usedSeats}) {
   const assignedCnt = total - unassigned.length;
   let html = `
     <!-- 요약 -->
@@ -1405,37 +1104,37 @@ function renderResult({roomAssign, unassigned, valid, total, detail}) {
   html += `<div class="room-grid">`;
   spaces.filter(s=>s.group==='A').forEach(sp=>{
     const stus = roomAssign[sp.id]||[];
-    const pct = Math.min(stus.length/sp.cap, 1);
-    const isYH = sp.name==='양현재';
-    const isSC = sp.name==='스터디카페';
+    const used = usedSeats[sp.id], pct = sp.cap>0 ? used/sp.cap : 0;
+    const isYH = sp.base==='양현재';
+    const isSC = sp.base==='스터디카페';
+    const inZone = z => stus.filter(s=>s.seatZone===z);
 
     html += `<div class="room-card">
       <div class="room-header">
         <div>
-          <div class="room-name">${sp.name}</div>
+          <div class="room-name">${esc(sp.name)}</div>
           <div class="room-meta">정원 ${sp.cap}석 · <span class="space-badge badge-a">A그룹</span></div>
         </div>
         <div style="text-align:right;">
-          <div style="font-size:20px;font-weight:900;font-family:'DM Mono',monospace;">${stus.length}</div>
-          <div style="font-size:11px;color:var(--text3)">/ ${sp.cap}석</div>
+          <div style="font-size:20px;font-weight:900;font-family:'DM Mono',monospace;">${stus.length}명</div>
+          <div style="font-size:11px;color:var(--text3)">${used} / ${sp.cap}석 사용</div>
         </div>
       </div>
       <div class="room-cap-bar">
         <div class="room-cap-label">
           <span><span class="status-dot ${pct<0.6?'dot-green':pct<0.9?'dot-yellow':'dot-red'}"></span>${Math.round(pct*100)}% 사용</span>
-          <span>잔여 ${Math.max(sp.cap-stus.length,0)}석</span>
+          <span>잔여 ${sp.cap-used}석</span>
         </div>
         <div class="bar-track"><div class="bar-fill" style="width:${Math.min(pct*100,100)}%;background:${barColor(pct)};"></div></div>
       </div>`;
 
     // 양현재: 구역별 표시
-    if(isYH && detail?.yanghyunjae) {
-      const yh = detail.yanghyunjae;
+    if(isYH) {
       const zones = [
-        {label:'1~39번 구역 (고3 우선)', list: yh.zoneA, color:'var(--red)'},
-        {label:'40~77번 구역', list: yh.zoneB, color:'var(--accent2)'},
-        {label:'80~85번 구역', list: yh.zoneC||[], color:'var(--cyan,#3DD6D6)'},
-        {label:'78·79번 (1·2학년 전용)', list: yh.special, color:'var(--green)'},
+        {label:'1~39번 구역 (고3 우선)', list: inZone('A'), color:'var(--red)'},
+        {label:'40~77번 구역', list: inZone('B'), color:'var(--accent2)'},
+        {label:'80번부터', list: inZone('C'), color:'var(--cyan,#3DD6D6)'},
+        {label:'78·79번 (1·2학년 전용)', list: inZone('special'), color:'var(--green)'},
       ];
       html += `<div class="room-body">`;
       zones.forEach(z=>{
@@ -1452,7 +1151,7 @@ function renderResult({roomAssign, unassigned, valid, total, detail}) {
             ${gradeTag(s.grade)}
             <span style="font-size:11px;color:var(--accent2);margin-left:auto;font-family:'DM Mono',monospace;">${s.times}T</span>
             ${s.pref===sp.name?'<span style="font-size:10px;color:var(--green);font-weight:700;">✓선호</span>':'<span style="font-size:10px;color:var(--text3);">↪대체</span>'}
-            ${s.slotAssign&&Object.keys(s.slotAssign).length>0?'<span style="font-size:10px;background:#FFF3DC;color:#D4870A;padding:1px 5px;border-radius:10px;font-weight:700;">⇌쉐어</span>':''}
+            ${s.isShared?'<span style="font-size:10px;background:#FFF3DC;color:#D4870A;padding:1px 5px;border-radius:10px;font-weight:700;">⇌쉐어</span>':''}
             ${s.slotAssign?`<div style="width:100%;font-size:10px;color:var(--text3);padding-left:24px;margin-top:2px;">${seatLabel}</div>`:''}
           </div>`;
         });
@@ -1460,14 +1159,13 @@ function renderResult({roomAssign, unassigned, valid, total, detail}) {
       html += `</div>`;
     }
     // 스터디카페: 구역별 표시
-    else if(isSC && detail?.studycafe) {
-      const sc = detail.studycafe;
+    else if(isSC) {
       const scZones = [
-        {label:'1~8번 고정 자리 (16석)', list: sc.fixed, color:'var(--accent2)'},
-        {label:'9~15번 쉐어 자리', list: sc.share, color:'var(--cyan,#3DD6D6)'},
-        {label:'16~20번 일반', list: sc.general, color:'var(--text2)'},
-        {label:'21~25번 (1~2일 신청자)', list: sc.shortDay, color:'var(--yellow)'},
-        {label:'26~30번 (잔여)', list: sc.overflow, color:'var(--purple)'},
+        {label:'1~8번 고정 자리', list: inZone('fixed'), color:'var(--accent2)'},
+        {label:'9~15번 쉐어 자리', list: inZone('share'), color:'var(--cyan,#3DD6D6)'},
+        {label:'16~20번 일반', list: inZone('general'), color:'var(--text2)'},
+        {label:'21~25번 (1~2일 신청자)', list: inZone('shortday'), color:'var(--yellow)'},
+        {label:'26번부터', list: inZone('overflow'), color:'var(--purple)'},
       ];
       html += `<div class="room-body">`;
       scZones.forEach(z=>{
@@ -1484,7 +1182,7 @@ function renderResult({roomAssign, unassigned, valid, total, detail}) {
             ${gradeTag(s.grade)}
             <span style="font-size:11px;color:var(--accent2);margin-left:auto;font-family:'DM Mono',monospace;">${s.times}T</span>
             ${s.pref===sp.name?'<span style="font-size:10px;color:var(--green);font-weight:700;">✓선호</span>':'<span style="font-size:10px;color:var(--text3);">↪대체</span>'}
-            ${s.slotAssign&&Object.keys(s.slotAssign).length>0?'<span style="font-size:10px;background:#FFF3DC;color:#D4870A;padding:1px 5px;border-radius:10px;font-weight:700;">⇌쉐어</span>':''}
+            ${s.isShared?'<span style="font-size:10px;background:#FFF3DC;color:#D4870A;padding:1px 5px;border-radius:10px;font-weight:700;">⇌쉐어</span>':''}
             ${s.slotAssign?`<div style="width:100%;font-size:10px;color:var(--text3);padding-left:24px;margin-top:2px;">${seatLabel}</div>`:''}
           </div>`;
         });
@@ -1501,7 +1199,7 @@ function renderResult({roomAssign, unassigned, valid, total, detail}) {
             <span style="font-weight:600;min-width:52px;">${s.name}</span>
             ${gradeTag(s.grade)}
             <span style="font-size:11px;color:var(--accent2);margin-left:auto;font-family:'DM Mono',monospace;">${s.times}T</span>
-            ${s.pref===sp.name?'<span style="font-size:10px;color:var(--green);font-weight:700;">✓선호</span>':'<span style="font-size:10px;color:var(--text3);">↪대체</span>'}
+            ${s.pref===sp.name?'<span style="font-size:10px;color:var(--green);font-weight:700;">✓선호</span>':'<span style="font-size:10px;color:var(--text3);">↪대체</span>'}${s.isShared?' <span style="font-size:10px;background:#FFF3DC;color:#D4870A;padding:1px 5px;border-radius:10px;font-weight:700;">⇌쉐어</span>':''}
           </div>`).join('')}
       </div>`;
     }
@@ -1514,22 +1212,22 @@ function renderResult({roomAssign, unassigned, valid, total, detail}) {
   html += `<div class="room-grid">`;
   spaces.filter(s=>s.group==='B').forEach(sp=>{
     const stus = roomAssign[sp.id]||[];
-    const pct = sp.cap>0?stus.length/sp.cap:0;
+    const used = usedSeats[sp.id], pct = sp.cap>0 ? used/sp.cap : 0;
     html += `<div class="room-card">
       <div class="room-header">
         <div>
-          <div class="room-name">${sp.name}</div>
+          <div class="room-name">${esc(sp.name)}</div>
           <div class="room-meta">정원 ${sp.cap}석 · <span class="space-badge badge-b">B그룹</span></div>
         </div>
         <div style="text-align:right;">
-          <div style="font-size:20px;font-weight:900;font-family:'DM Mono',monospace;">${stus.length}</div>
-          <div style="font-size:11px;color:var(--text3)">/ ${sp.cap}석</div>
+          <div style="font-size:20px;font-weight:900;font-family:'DM Mono',monospace;">${stus.length}명</div>
+          <div style="font-size:11px;color:var(--text3)">${used} / ${sp.cap}석 사용</div>
         </div>
       </div>
       <div class="room-cap-bar">
         <div class="room-cap-label">
           <span><span class="status-dot ${pct<0.6?'dot-green':pct<0.9?'dot-yellow':'dot-red'}"></span>${Math.round(pct*100)}% 사용</span>
-          <span>잔여 ${sp.cap-stus.length}석</span>
+          <span>잔여 ${sp.cap-used}석</span>
         </div>
         <div class="bar-track"><div class="bar-fill" style="width:${Math.min(pct*100,100)}%;background:${barColor(pct)};"></div></div>
       </div>
@@ -1543,7 +1241,7 @@ function renderResult({roomAssign, unassigned, valid, total, detail}) {
             <span style="font-size:11px;color:var(--accent2);margin-left:auto;font-family:'DM Mono',monospace;">${s.times}T</span>
             ${s.pref===sp.name
               ? '<span style="font-size:10px;color:var(--green);font-weight:700;">✓선호</span>'
-              : '<span style="font-size:10px;color:var(--text3);">↪대체</span>'}
+              : '<span style="font-size:10px;color:var(--text3);">↪대체</span>'}${s.isShared?' <span style="font-size:10px;background:#FFF3DC;color:#D4870A;padding:1px 5px;border-radius:10px;font-weight:700;">⇌쉐어</span>':''}
           </div>`).join('')}
       </div>
     </div>`;
@@ -1582,7 +1280,7 @@ function renderResult({roomAssign, unassigned, valid, total, detail}) {
 /* ══════════════════════════════
    대시보드
 ══════════════════════════════ */
-function renderDashboard({roomAssign, unassigned, valid, total}) {
+function renderDashboard({roomAssign, unassigned, valid, total, spaces, usedSeats}) {
   const assignedCnt = total - unassigned.length;
   const grades = [1,2,3];
 
@@ -1673,22 +1371,23 @@ function renderDashboard({roomAssign, unassigned, valid, total}) {
       <div class="card-title">학습실별 좌석 현황</div>
       ${spaces.map(sp=>{
         const cnt = (roomAssign[sp.id]||[]).length;
-        const pct = sp.cap>0?cnt/sp.cap:0;
+        const used = usedSeats[sp.id], pct = sp.cap>0 ? used/sp.cap : 0;
+        const barBase = Math.max(sp.cap, cnt, 1);
         const g1 = (roomAssign[sp.id]||[]).filter(s=>s.grade===1).length;
         const g2 = (roomAssign[sp.id]||[]).filter(s=>s.grade===2).length;
         const g3 = (roomAssign[sp.id]||[]).filter(s=>s.grade===3).length;
         return `
           <div style="margin-bottom:16px;">
             <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
-              <span style="font-weight:600;min-width:80px;">${sp.name}</span>
+              <span style="font-weight:600;min-width:80px;">${esc(sp.name)}</span>
               <span class="space-badge badge-${sp.group.toLowerCase()}">${sp.group}그룹</span>
-              <span style="font-size:12px;color:var(--text3);margin-left:auto;">${cnt} / ${sp.cap}석 · 잔여 ${sp.cap-cnt}석</span>
+              <span style="font-size:12px;color:var(--text3);margin-left:auto;">${cnt}명 · ${used} / ${sp.cap}석 사용 · 잔여 ${sp.cap-used}석</span>
             </div>
             <div class="bar-track" style="height:10px;border-radius:5px;">
               <div style="display:flex;height:100%;border-radius:5px;overflow:hidden;">
-                ${g1>0?`<div style="width:${sp.cap>0?g1/sp.cap*100:0}%;background:var(--green);"></div>`:''}
-                ${g2>0?`<div style="width:${sp.cap>0?g2/sp.cap*100:0}%;background:var(--yellow);"></div>`:''}
-                ${g3>0?`<div style="width:${sp.cap>0?g3/sp.cap*100:0}%;background:var(--red);"></div>`:''}
+                ${g1>0?`<div style="width:${g1/barBase*100}%;background:var(--green);"></div>`:''}
+                ${g2>0?`<div style="width:${g2/barBase*100}%;background:var(--yellow);"></div>`:''}
+                ${g3>0?`<div style="width:${g3/barBase*100}%;background:var(--red);"></div>`:''}
               </div>
             </div>
             <div style="display:flex;gap:12px;margin-top:5px;font-size:11px;color:var(--text3);">
@@ -1739,7 +1438,7 @@ function exportResult() {
 
 // 신청 명단과 같은 모양으로 저장한다. 학생마다 한 줄, 신청한 칸에 좌석 번호.
 // 선호장소가 아닌 곳에 배정된 칸은 "스터디카페 3"처럼 장소도 적는다.
-async function saveSeatSheet(fileName, slotCols, {roomAssign, unassigned}) {
+async function saveSeatSheet(fileName, slotCols, {roomAssign, unassigned, spaces:rooms=spaces}) {
   if(!window.ExcelJS) { alert('엑셀 저장 기능을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침한 뒤 다시 시도해주세요.'); return; }
   const DAY_COLOR = {'월':'2563EB','화':'0891B2','수':'7C3AED','목':'D97706','금':'DB2777'};
   const line = {style:'thin', color:{argb:'FFD1D5DB'}};
@@ -1772,7 +1471,7 @@ async function saveSeatSheet(fileName, slotCols, {roomAssign, unassigned}) {
   };
 
   const placed = new Map(), left = [...unassigned]; // placed: 학생 id → {학생, 타임별 {학습실, 좌석}}
-  spaces.forEach(sp=>(roomAssign[sp.id]||[]).forEach(s=>{
+  rooms.forEach(sp=>(roomAssign[sp.id]||[]).forEach(s=>{
     // 타임 없이 자리만 정해진 학생(타임 열이 없는 엑셀)은 적을 칸이 없으므로 두 번째 시트에 남긴다
     if(s.slots&&s.slots.length) {
       if(!placed.has(s.id)) placed.set(s.id, {...s, cells:{}});
@@ -1820,6 +1519,7 @@ function resetAll() {
   document.getElementById('result-area').innerHTML='<div class="empty-state"><div class="empty-icon">⚙️</div><div>학생 명단을 입력하고 배치를 실행해주세요.</div></div>';
   document.getElementById('dashboard-area').innerHTML='<div class="empty-state"><div class="empty-icon">📊</div><div>배치를 실행하면 대시보드가 생성됩니다.</div></div>';
   updateManCnt();
+  mapSlotFilter='all'; vacRefreshMap();
   goTab(0);
 }
 
@@ -1870,6 +1570,11 @@ function switchMapRoom(room) {
   renderSeatMap();
 }
 
+// 배치도에 그릴 학습실 (이름을 바꿨어도 처음 이름으로 찾는다)
+function mapSpace() {
+  const base = currentMapRoom==='yh' ? '양현재' : '스터디카페';
+  return (lastResult.spaces||spaces).find(s=>(s.base||s.name)===base);
+}
 function renderSeatMap() {
   if(!lastResult) return;
 
@@ -1887,9 +1592,7 @@ function renderSeatMap() {
   // 좌석→학생 맵 생성
   const seatStudentMap = {}; // seatNum → [{stu, slot}]
 
-  const spaceId = currentMapRoom==='yh'
-    ? Object.keys(roomAssign).find(id=>spaces.find(s=>s.id==id)?.name==='양현재')
-    : Object.keys(roomAssign).find(id=>spaces.find(s=>s.id==id)?.name==='스터디카페');
+  const spaceId = mapSpace()?.id;
 
   (roomAssign[spaceId]||[]).forEach(stu=>{
     if(stu.slotAssign) {
@@ -1912,7 +1615,7 @@ function renderSeatMap() {
   let html = `<div style="overflow-x:auto;padding-bottom:8px;">`;
 
   if(currentMapRoom==='yh') {
-    html += `<div class="map-section-label">${mode==='vac'?`양현재 (${lastResult.caps['양현재']}석)`:'양현재 (85석) — 1,2,3학년 전학년'}</div>`;
+    html += `<div class="map-section-label">${mode==='vac'?`양현재 (${lastResult.caps['양현재']}석)`:`${esc(mapSpace()?.name||'양현재')} (${mapSpace()?.cap||0}석) — 1,2,3학년 전학년`}</div>`;
     html += `<div style="display:flex;gap:3px;flex-direction:column;">`;
 
     layout.forEach((row, ri)=>{
@@ -1976,6 +1679,11 @@ function renderSeatMap() {
 
   html += `</div>`;
 
+  // 정원을 늘려 그림에 없는 번호는 아래에 이어서 보여 준다
+  const drawn = currentMapRoom==='yh' ? 85 : 30;
+  const extra = [...(lastResult.usable[currentMapRoom==='yh'?'양현재':'스터디카페']||[])].filter(n=>n>drawn);
+  if(extra.length) html += `<div class="map-section-label">추가 좌석 (${drawn+1}번부터)</div><div class="seat-map-row" style="flex-wrap:wrap;">${extra.map(n=>makeSeatCell(n,seatStudentMap)).join('')}</div>`;
+
   // 범례
   document.getElementById('map-legend').innerHTML = `
     <span style="font-size:11px;color:var(--text2);">범례:</span>
@@ -2000,7 +1708,7 @@ function makeSeatCell(seatNum, seatStudentMap) {
   if(filtered.length===0) {
     return `<div class="seat-cell seat-empty" onclick="seatClick(${seatNum})">
       <span class="seat-num">${seatNum}</span>
-      <span style="font-size:9px;margin-top:1px;opacity:.3;">${mode==='vac'&&!lastResult.usable[currentMapRoom==='yh'?'양현재':'스터디카페'].has(seatNum)?'미사용':'비어있음'}</span>
+      <span style="font-size:9px;margin-top:1px;opacity:.3;">${!lastResult.usable[currentMapRoom==='yh'?'양현재':'스터디카페']?.has(seatNum)?'미사용':'비어있음'}</span>
     </div>`;
   }
 
@@ -2041,9 +1749,7 @@ function setMapFilter(slot) {
 function seatClick(seatNum) {
   if(!lastResult) return;
   const {roomAssign} = lastResult;
-  const spaceId = currentMapRoom==='yh'
-    ? Object.keys(roomAssign).find(id=>spaces.find(s=>s.id==id)?.name==='양현재')
-    : Object.keys(roomAssign).find(id=>spaces.find(s=>s.id==id)?.name==='스터디카페');
+  const spaceId = mapSpace()?.id;
 
   const seatStudentMap = {};
   (roomAssign[spaceId]||[]).forEach(stu=>{
@@ -2310,6 +2016,7 @@ function vacHandleFile(file) {
 function vacReadWorkbook(wb, fileName) {
   const found = [], sheets = [], warnings = [], oddMarks = new Map();
   let missingSlots = [];
+  const noName = [];
   wb.SheetNames.forEach(sheetName=>{
     const ws = wb.Sheets[sheetName];
     if(!ws || !ws['!ref'] || /작성\s*방법/.test(sheetName)) return; // 양식의 설명 시트는 명단이 아님
@@ -2341,7 +2048,12 @@ function vacReadWorkbook(wb, fileName) {
     const rows = [];
     for(let r=head.row+1; r<=range.e.r; r++) {
       const name = textAt(r, head.name);
-      if(!name) continue;
+      if(!name) {
+        const id = textAt(r, head.id);
+        const filled = id || head.slots.some(({c})=>VAC_YES.has(textAt(r,c).toLowerCase()));
+        if(filled && !/예시/.test(textAt(r,head.seq)+id)) noName.push(rowLabel(id, r+1));
+        continue;
+      }
       const slots = [];
       head.slots.forEach(({c,slot})=>{
         const v = textAt(r,c).toLowerCase().replace(/\s/g,'');
@@ -2382,6 +2094,8 @@ function vacReadWorkbook(wb, fileName) {
   });
 
   const cnt = note => found.filter(s=>s.note===note).length;
+  if(noName.length) warnings.push(noNameWarning(noName));
+  warnings.push(...sameIdWarnings(found.filter(s=>s.include)));
   if(cnt('예시')) warnings.push(`예시 줄 ${cnt('예시')}개를 배치에서 뺐어요.`);
   if(cnt('중복')) warnings.push(`같은 학생이 두 번 이상 있어 마지막 줄만 사용해요 (${cnt('중복')}줄 제외).`);
   if(missingSlots.length) warnings.push(`찾지 못한 타임 열: ${[...new Set(missingSlots)].map(s=>s.replace('-',' ')).join(', ')}`);
