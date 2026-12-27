@@ -420,7 +420,7 @@ body:not(.mode-vac) #map-filter .btn.active { background: transparent; color: va
       <label class="vac-radio"><input type="radio" name="vac-share" value="single" checked onchange="vacShare=false">
         <span><strong>1인 1석</strong><small>한 자리를 한 학생만 사용합니다. 신청한 모든 타임에 같은 자리에 앉아요.</small></span></label>
       <label class="vac-radio"><input type="radio" name="vac-share" value="share" onchange="vacShare=true">
-        <span><strong>자리가 부족하면 함께 사용</strong><small>먼저 1인 1석으로 배치하고, 남은 학생은 신청 타임이 겹치지 않는 자리에 배치합니다.</small></span></label>
+        <span><strong>자리가 부족하면 함께 사용</strong><small>먼저 1인 1석으로 배치하고, 남은 학생은 신청 타임이 겹치지 않는 자리에 배치합니다. 그래도 자리가 없으면 타임에 따라 두 학습실에 나눠 앉아요.</small></span></label>
       <div style="font-size:12px;color:var(--text2);">바꾼 뒤에는 "배치 실행"을 다시 눌러 주세요.</div>
     </div>
     <div class="card" style="background:var(--accent-l);border-color:rgba(91,110,245,.2);">
@@ -952,19 +952,15 @@ function assignSlots(seatPool, stu, _unused) {
   const slots = stu.slots||[];
   if(slots.length===0) return null;
 
-  const slotAssign = {};
+  // 모든 타임의 자리를 찾은 뒤에만 차지한다
+  const picked = {};
   for(const slot of slots) {
-    let placed = false;
-    for(const seat of seatPool) {
-      if(!seat.slotOcc[slot] && gradeCompatible(seat, stu)) {
-        seat.slotOcc[slot] = stu;
-        slotAssign[slot] = seat.seatNum;
-        placed = true;
-        break;
-      }
-    }
-    if(!placed) return null;
+    const seat = seatPool.find(x=>!x.slotOcc[slot] && gradeCompatible(x, stu));
+    if(!seat) return null;
+    picked[slot] = seat;
   }
+  const slotAssign = {};
+  slots.forEach(slot=>{ picked[slot].slotOcc[slot] = stu; slotAssign[slot] = picked[slot].seatNum; });
   return slotAssign;
 }
 
@@ -1310,6 +1306,39 @@ function runAlloc() {
     if(globalAssigned.has(stu.id)||stu.grade===3) continue;
     if(addToYH(stu,'share')) continue;
     addToSC(stu,'share');
+  }
+
+  // 2-5: 한 학습실로는 모든 타임이 채워지지 않는 학생 → 양현재와 스터디카페에 타임별로 나눠 배정
+  for(const stu of sortedExB) {
+    if(globalAssigned.has(stu.id)||!stu.slots||!stu.slots.length) continue;
+    const yh = [[yhResult.seatsA,'A','zoneA'],[yhResult.seatsB,'B','zoneB'],[yhResult.seatsC,'C','zoneC']];
+    if(stu.grade!==3) yh.unshift([yhResult.seatsS,'special','special']);
+    const sc = [[scResult.fixedPool,'fixed','fixed'],[scResult.sharePool,'share','share'],[scResult.generalPool,'general','general']];
+    if(getUniqueDays(stu.slots)<=2) sc.splice(2,0,[scResult.shortDayPool,'shortday','shortDay']);
+    const rooms = [[detail.yanghyunjae,yh],[detail.studycafe,sc]];
+    if(stu.pref==='스터디카페'||stu.pref==='스터디 카페') rooms.reverse();
+    const seats = rooms.flatMap(([room,zones])=>zones.flatMap(([pool,zone,key])=>pool.map(seat=>({seat,room,zone,key}))));
+
+    const picked = {};
+    for(const slot of stu.slots) {
+      const free = c => !c.seat.slotOcc[slot] && gradeCompatible(c.seat, stu);
+      const hit = Object.values(picked).find(free) || seats.find(free);
+      if(!hit) break;
+      picked[slot] = hit;
+    }
+    if(Object.keys(picked).length<stu.slots.length) continue;
+    stu.slots.forEach(slot=>{ picked[slot].seat.slotOcc[slot] = stu; });
+    rooms.forEach(([room])=>{
+      const slots = stu.slots.filter(slot=>picked[slot].room===room);
+      if(!slots.length) return;
+      const slotAssign = Object.fromEntries(slots.map(slot=>[slot, picked[slot].seat.seatNum]));
+      const seatNum = getPrimarySeat(slotAssign);
+      const main = Object.values(picked).find(c=>c.room===room && c.seat.seatNum==seatNum);
+      const obj = {...stu, slots, times:slots.length, seatZone:main.zone, slotAssign, seatNum};
+      room[main.key].push(obj);
+      room.all.push(obj);
+    });
+    globalAssigned.add(stu.id);
   }
 
   /* ── 3단계: 여전히 미배정 → 꿈담터·문향전 (B그룹 only 아닌 학생도 허용) ── */
@@ -1742,10 +1771,13 @@ async function saveSeatSheet(fileName, slotCols, {roomAssign, unassigned}) {
     values.forEach((_,i)=>Object.assign(row.getCell(i+1), {font, alignment, border}));
   };
 
-  const placed = [], left = [...unassigned];
+  const placed = new Map(), left = [...unassigned]; // placed: 학생 id → {학생, 타임별 {학습실, 좌석}}
   spaces.forEach(sp=>(roomAssign[sp.id]||[]).forEach(s=>{
     // 타임 없이 자리만 정해진 학생(타임 열이 없는 엑셀)은 적을 칸이 없으므로 두 번째 시트에 남긴다
-    if(s.slots&&s.slots.length) placed.push({...s, room:sp.name});
+    if(s.slots&&s.slots.length) {
+      if(!placed.has(s.id)) placed.set(s.id, {...s, cells:{}});
+      s.slots.forEach(slot=>{ placed.get(s.id).cells[slot] = {room:sp.name, n:s.slotAssign ? s.slotAssign[slot] : s.seatNum}; });
+    }
     else left.push({...s, reason:`타임 정보 없음 (${sp.name} ${s.seatNum}번)`});
   }));
 
@@ -1753,11 +1785,11 @@ async function saveSeatSheet(fileName, slotCols, {roomAssign, unassigned}) {
     [{label:'순번'},{label:'학번'},{label:'이름'},{label:'선호장소'}, ...slotCols.map(c=>({label:c.label, color:DAY_COLOR[c.label[0]]})), {label:'총 신청 타임수'}],
     [6,10,12,13, ...slotCols.map(()=>7), 10], true);
   const first = ws.getColumn(5).letter, last = ws.getColumn(4+slotCols.length).letter;
-  placed.sort(byId).forEach((s,i)=>{
+  [...placed.values()].sort(byId).forEach((s,i)=>{
     const seats = slotCols.map(({slot})=>{
-      const n = s.slotAssign ? s.slotAssign[slot] : s.slots.includes(slot) ? s.seatNum : null;
-      if(n==null) return null;
-      return s.pref===s.room ? +n : `${s.room} ${n}`;
+      const cell = s.cells[slot];
+      if(!cell) return null;
+      return s.pref===cell.room ? +cell.n : `${cell.room} ${cell.n}`;
     });
     addRow(ws, [i+1, idCell(s.studentId), s.name, s.pref||'', ...seats,
       {formula:`COUNTA(${first}${i+2}:${last}${i+2})`, result:seats.filter(v=>v!=null).length}]);
@@ -2469,20 +2501,35 @@ function vacAllocate(list, rooms, share) {
   const sorted = [...list].sort((a,b)=>
     b.grade-a.grade || b.slots.length-a.slots.length ||
     String(a.studentId).localeCompare(String(b.studentId),'ko',{numeric:true}));
-  const pools = rooms.map(r=>({...r, seats:r.seats.map(n=>({n, occ:{}, users:0}))}));
-  const placed = new Map(); // 학생 id → {room, slotAssign}
+  const pools = rooms.map(r=>({...r, seats:r.seats.map(n=>({n, room:r.name, occ:{}, users:0}))}));
+  const placed = new Map(); // 학생 id → {학습실 이름: {타임: 좌석}}
   const order = stu => [...pools].sort((a,b)=>(b.name===stu.pref)-(a.name===stu.pref));
-  const put = (stu, room, seatFor) => {
-    const slotAssign = {}, used = new Set();
-    stu.slots.forEach(sl=>{ const seat=seatFor(sl); seat.occ[sl]=stu.id; slotAssign[sl]=seat.n; used.add(seat); });
+  const put = (stu, seatFor) => {
+    const byRoom = {}, used = new Set();
+    stu.slots.forEach(sl=>{
+      const seat = seatFor(sl);
+      seat.occ[sl] = stu.id;
+      (byRoom[seat.room] = byRoom[seat.room]||{})[sl] = seat.n;
+      used.add(seat);
+    });
     used.forEach(seat=>seat.users++);
-    placed.set(stu.id, {room:room.name, slotAssign});
+    placed.set(stu.id, byRoom);
+  };
+  // 타임마다 빈자리를 고르되, 이미 고른 자리를 먼저 이어서 쓴다. 한 타임이라도 없으면 null
+  const pickBySlot = (stu, seats) => {
+    const map = {};
+    for(const sl of stu.slots) {
+      const s = Object.values(map).find(x=>!x.occ[sl]) || seats.find(x=>!x.occ[sl]);
+      if(!s) return null;
+      map[sl] = s;
+    }
+    return sl=>map[sl];
   };
   const pass = pick => sorted.forEach(stu=>{
     if(placed.has(stu.id)) return;
     for(const room of order(stu)) {
       const seatFor = pick(stu, room);
-      if(seatFor) { put(stu, room, seatFor); return; }
+      if(seatFor) { put(stu, seatFor); return; }
     }
   });
 
@@ -2492,16 +2539,9 @@ function vacAllocate(list, rooms, share) {
     // 2) 신청 타임이 전혀 겹치지 않는 자리를 함께 사용
     pass((stu,room)=>{ const s=room.seats.find(x=>stu.slots.every(sl=>!x.occ[sl])); return s && (()=>s); });
     // 3) 그래도 없으면 타임에 따라 자리를 옮겨 앉음 (모든 타임이 채워질 때만)
-    pass((stu,room)=>{
-      const map = {};
-      for(const sl of stu.slots) {
-        const prev = Object.values(map).find(x=>!x.occ[sl]);
-        const s = prev || room.seats.find(x=>!x.occ[sl]);
-        if(!s) return null;
-        map[sl] = s;
-      }
-      return sl=>map[sl];
-    });
+    pass((stu,room)=>pickBySlot(stu, room.seats));
+    // 4) 한 학습실로 안 되면 두 학습실에 타임별로 나눠 앉음 (선호 장소 먼저)
+    pass(stu=>pickBySlot(stu, order(stu).flatMap(r=>r.seats)));
   }
   return placed;
 }
@@ -2514,16 +2554,17 @@ function vacRun() {
   const ok = valid.filter(s=>s.slots.length);
   const placed = vacAllocate(ok, spaces.map(sp=>({name:sp.name, seats:vacSeats(sp)})), vacShare);
   const seatUsers = {};
-  placed.forEach((p,id)=>Object.values(p.slotAssign).forEach(n=>{
-    const k=p.room+n; (seatUsers[k]=seatUsers[k]||new Set()).add(id);
-  }));
+  placed.forEach((byRoom,id)=>Object.entries(byRoom).forEach(([room,slotAssign])=>Object.values(slotAssign).forEach(n=>{
+    const k=room+n; (seatUsers[k]=seatUsers[k]||new Set()).add(id);
+  })));
 
   const roomAssign = {};
   spaces.forEach(sp=>{
-    roomAssign[sp.id] = valid.filter(s=>placed.get(s.id)?.room===sp.name).map(s=>{
-      const slotAssign = placed.get(s.id).slotAssign;
+    roomAssign[sp.id] = valid.filter(s=>placed.get(s.id)?.[sp.name]).map(s=>{
+      const slotAssign = placed.get(s.id)[sp.name];
+      const slots = s.slots.filter(sl=>slotAssign[sl]);
       const seats = [...new Set(Object.values(slotAssign))].sort((a,b)=>a-b);
-      return {...s, slots:[...s.slots], slotAssign, seats, seatNum:+getPrimarySeat(slotAssign), isShared:seats.some(n=>seatUsers[sp.name+n].size>1)};
+      return {...s, slots, times:slots.length, slotAssign, seats, seatNum:+getPrimarySeat(slotAssign), isShared:seats.some(n=>seatUsers[sp.name+n].size>1)};
     }).sort((a,b)=>a.seatNum-b.seatNum);
   });
   const unassigned = valid.filter(s=>!placed.has(s.id)).map(s=>({...s, reason:
