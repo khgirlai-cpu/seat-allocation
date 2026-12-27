@@ -536,12 +536,8 @@ body:not(.mode-vac) #map-filter .btn.active { background: transparent; color: va
   <div id="inp-manual" style="display:none;">
     <div class="card">
       <div class="card-title">학생 명단 <span id="manual-cnt" class="cnt-badge">0</span></div>
-      <div style="overflow-x:auto;">
-        <table>
-          <thead><tr><th>이름</th><th>학년</th><th>선호 교실</th><th>신청 타임 수</th><th></th></tr></thead>
-          <tbody id="manual-tbody"></tbody>
-        </table>
-      </div>
+      <div class="hint">신청한 요일과 교시 칸을 눌러 주세요. 엑셀을 올린 뒤 여기에 학생을 추가하면 두 명단을 함께 배치해요.</div>
+      <div id="manual-list"></div>
       <button class="btn btn-outline" style="margin-top:10px;font-size:12px;" onclick="addManualRow()">+ 학생 추가</button>
     </div>
   </div>
@@ -696,27 +692,47 @@ function removeSpace(id) {
 /* ══════════════════════════════
    직접 입력
 ══════════════════════════════ */
-function addManualRow(name='',grade=1,pref='',times=1) {
-  const id = manSid++;
-  const spaceOpts = spaces.map(s=>`<option value="${s.name}" ${pref===s.name?'selected':''}>${s.name}</option>`).join('');
-  const tr = document.createElement('tr');
-  tr.id = 'mr-'+id;
-  tr.innerHTML = `
-    <td><input type="text" placeholder="이름" value="${name}" style="width:80px;" oninput="updMan(${id},'name',this.value)"></td>
-    <td><select style="width:60px;padding:5px 22px 5px 6px;font-size:12px;" onchange="updMan(${id},'grade',+this.value)">
-      <option value="1" ${grade==1?'selected':''}>1학년</option>
-      <option value="2" ${grade==2?'selected':''}>2학년</option>
-      <option value="3" ${grade==3?'selected':''}>3학년</option>
-    </select></td>
-    <td><select style="width:110px;font-size:12px;padding:5px 22px 5px 6px;" onchange="updMan(${id},'pref',this.value)">${spaceOpts}</select></td>
-    <td><input type="number" value="${times}" min="1" max="15" style="width:60px;" oninput="updMan(${id},'times',+this.value)"></td>
-    <td><button style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:16px;" onclick="rmMan(${id})">×</button></td>`;
-  document.getElementById('manual-tbody').appendChild(tr);
-  students.push({id,name,grade,pref:pref||spaces[0]?.name||'',times,src:'manual'});
+function addManualRow() {
+  students.push({id:manSid++, studentId:'', name:'', grade:1, pref:spaces[0]?.name||'', slots:[], times:0, src:'manual'});
+  renderManual();
+}
+function renderManual() {
+  document.getElementById('manual-list').innerHTML = students.filter(s=>s.src==='manual').map(s=>`
+    <div class="vac-man">
+      <div class="vac-man-top">
+        <input type="text" placeholder="학번" aria-label="학번" value="${esc(s.studentId)}" oninput="updManId(${s.id},this.value)">
+        <input type="text" placeholder="이름" aria-label="이름" value="${esc(s.name)}" oninput="updMan(${s.id},'name',this.value)">
+        <select id="man-grade-${s.id}" aria-label="학년" onchange="updMan(${s.id},'grade',+this.value)">
+          ${[1,2,3].map(g=>`<option value="${g}" ${s.grade===g?'selected':''}>${g}학년</option>`).join('')}</select>
+        <select aria-label="선호 교실" onchange="updMan(${s.id},'pref',this.value)">
+          ${spaces.map(sp=>`<option value="${esc(sp.name)}" ${s.pref===sp.name?'selected':''}>${esc(sp.name)}</option>`).join('')}</select>
+        <button class="btn btn-outline btn-sm" onclick="rmMan(${s.id})">삭제</button>
+      </div>
+      <div class="table-wrap"><table class="vac-slots">
+        <tr><th></th>${[1,2,3].map(n=>`<th>${n}교시</th>`).join('')}</tr>
+        ${['월','화','수','목','금'].map(d=>`<tr><th>${d}</th>${SEM_COLS.filter(c=>c.slot[0]===d).map(c=>{
+          const on = s.slots.includes(c.slot);
+          return `<td><button class="vac-slot" aria-label="${c.label}" aria-pressed="${on}" onclick="toggleManSlot(${s.id},'${c.slot}',this)">${on?'1':''}</button></td>`;
+        }).join('')}</tr>`).join('')}
+      </table></div>
+    </div>`).join('');
   updateManCnt();
 }
 function updMan(id,k,v){const s=students.find(x=>x.id===id);if(s)s[k]=v;updateManCnt();}
-function rmMan(id){document.getElementById('mr-'+id)?.remove();students=students.filter(s=>!(s.id===id&&s.src==='manual'));updateManCnt();}
+function updManId(id,v) {
+  updMan(id,'studentId',v.trim());
+  const g = gradeFromId(v);
+  if(g) { updMan(id,'grade',g); document.getElementById('man-grade-'+id).value = g; }
+}
+function rmMan(id){students=students.filter(s=>s.id!==id);renderManual();}
+function toggleManSlot(id, slot, btn) {
+  const s = students.find(x=>x.id===id);
+  const on = !s.slots.includes(slot);
+  s.slots = SEM_COLS.map(c=>c.slot).filter(x=>x===slot ? on : s.slots.includes(x));
+  s.times = s.slots.length;
+  btn.setAttribute('aria-pressed', String(on));
+  btn.textContent = on ? '1' : '';
+}
 function updateManCnt(){
   const v=students.filter(s=>s.src==='manual'&&s.name.trim());
   document.getElementById('manual-cnt').textContent=v.length;
@@ -737,7 +753,7 @@ function renderSampleTable() {
 }
 function loadSample() {
   students = students.filter(s=>s.src!=='sample');
-  SAMPLE.forEach((s,i)=>students.push({...s,id:manSid++,src:'sample'}));
+  SAMPLE.forEach(s=>students.push({...s,slots:SEM_COLS.slice(0,s.times).map(c=>c.slot),id:manSid++,src:'sample'}));
   runAlloc();
 }
 
@@ -1172,7 +1188,8 @@ function runAlloc() {
   const GD_CAP = spaces.find(s=>s.id===gdId)?.cap||20;
   const MH_CAP = spaces.find(s=>s.id===mhId)?.cap||20;
 
-  const sorted = valid.filter(s=>!s.noSlot).sort((a,b)=>{
+  const noSlot = s => s.noSlot || (s.src==='manual' && !s.slots.length);
+  const sorted = valid.filter(s=>!noSlot(s)).sort((a,b)=>{
     if(b.times!==a.times) return b.times-a.times;
     return (a.studentId||'').localeCompare(b.studentId||'');
   });
@@ -1303,7 +1320,7 @@ function runAlloc() {
   /* ── 최종 미배정 ── */
   const unassigned = valid.filter(s=>!globalAssigned.has(s.id)).map(s=>{
     let reason = '전체 만석 (슬롯 쉐어 후에도 자리 부족)';
-    if(s.noSlot) reason = '신청한 타임 없음';
+    if(noSlot(s)) reason = '신청한 타임 없음';
     else if(bGroupOnly.has(s.id)) reason = '꿈담터·문향전 만석';
     else if(s.grade===3) reason = 'A그룹 전체 만석 (3학년·B그룹 불가)';
     else if(!isAfternoonOnly(s)) reason = 'A그룹 전체 만석 (야간 포함)';
@@ -1727,7 +1744,7 @@ async function saveSeatSheet(fileName, slotCols, {roomAssign, unassigned}) {
 
   const placed = [], left = [...unassigned];
   spaces.forEach(sp=>(roomAssign[sp.id]||[]).forEach(s=>{
-    // 타임 없이 자리만 정해진 학생(직접 입력)은 적을 칸이 없으므로 두 번째 시트에 남긴다
+    // 타임 없이 자리만 정해진 학생(타임 열이 없는 엑셀)은 적을 칸이 없으므로 두 번째 시트에 남긴다
     if(s.slots&&s.slots.length) placed.push({...s, room:sp.name});
     else left.push({...s, reason:`타임 정보 없음 (${sp.name} ${s.seatNum}번)`});
   }));
@@ -1766,7 +1783,7 @@ function resetAll() {
   if(mode==='vac') return vacReset();
   if(!confirm('모든 데이터를 초기화할까요?'))return;
   students=[];manSid=0;lastResult=null;
-  document.getElementById('manual-tbody').innerHTML='';
+  document.getElementById('manual-list').innerHTML='';
   document.getElementById('upload-preview').innerHTML='';
   document.getElementById('result-area').innerHTML='<div class="empty-state"><div class="empty-icon">⚙️</div><div>학생 명단을 입력하고 배치를 실행해주세요.</div></div>';
   document.getElementById('dashboard-area').innerHTML='<div class="empty-state"><div class="empty-icon">📊</div><div>배치를 실행하면 대시보드가 생성됩니다.</div></div>';
