@@ -474,9 +474,9 @@ body:not(.mode-vac) #map-filter .btn.active { background: transparent; color: va
     <div id="vinp-upload">
       <div class="hint">
         <strong>방학 신청 엑셀을 그대로 올려 주세요.</strong><br>
-        열: 학번 | 이름 | 선호장소 | 월 오전1 | 월 오전2 | 월 오후1 … 금 야간2 (신청한 칸에 1)<br>
+        열: 순번 | 학번 | 이름 | 선호장소 | 월 오전1 | 월 오전2 | 월 오후1 … 금 야간2 (신청한 칸에 1)<br>
         학년 열이 없으면 학번 첫 자리로 학년을 알아냅니다.<br>
-        맨 위 안내 문구는 자동으로 건너뛰고, <strong>노란색 예시 줄</strong>은 배치에서 뺍니다.
+        맨 위 안내 문구는 자동으로 건너뛰고, <strong>예시 줄</strong>(순번이 "예시"이거나 노란색)은 배치에서 뺍니다.
       </div>
       <div class="drop-zone" id="vac-drop-zone" onclick="document.getElementById('vac-file-inp').click()">
         <input type="file" id="vac-file-inp" accept=".csv,.xlsx,.xls" onclick="event.stopPropagation()" onchange="vacHandleFile(this.files[0]);this.value=''">
@@ -519,9 +519,9 @@ body:not(.mode-vac) #map-filter .btn.active { background: transparent; color: va
   <div id="inp-upload">
     <div class="hint">
       <strong>엑셀 형식 (헤더 자동 인식):</strong><br>
-      <strong>열:</strong> 학번 | 이름 | 선호장소 | 월 1교시 | 월 2교시 | 월 3교시 … 금 3교시 (신청한 칸에 1)<br>
+      <strong>열:</strong> 순번 | 학번 | 이름 | 선호장소 | 월 1교시 | 월 2교시 | 월 3교시 … 금 3교시 (신청한 칸에 1)<br>
       1교시는 오후, 2교시는 야간1, 3교시는 야간2로 읽어요. 월오후, 월야간1처럼 적힌 열도 읽습니다.<br>
-      <strong>학년 열</strong>이 없으면 학번 첫 자리로 학년을 알아냅니다.
+      <strong>학년 열</strong>이 없으면 학번 첫 자리로 학년을 알아냅니다. 순번에 <strong>"예시"</strong>라고 적힌 줄은 배치에서 뺍니다.
     </div>
     <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-inp').click()">
       <input type="file" id="file-inp" accept=".csv,.xlsx,.xls" onchange="handleFile(this.files[0])">
@@ -765,6 +765,7 @@ function parseCSV(text) {
     return -1;
   };
 
+  const iSeq    = ci(['순번']);
   const iName   = ci(['이름','name']);
   const iGrade  = ci(['학년','grade']);
   const iPref   = ci(['선호장소','선호교실','선호','pref']);
@@ -786,6 +787,7 @@ function parseCSV(text) {
     return;
   }
   const oddMarks = new Map();
+  let exampleCnt = 0;
 
   lines.slice(1).forEach((line,i)=>{
     const cols = line.split(',').map(c=>c.trim().replace(/^"|"$/g,''));
@@ -801,6 +803,7 @@ function parseCSV(text) {
 
     // 이름 없거나 너무 길면 스킵
     if(!name || name.length > 15) return;
+    if(/예시/.test((cols[iSeq]||'')+studentId+name)) { exampleCnt++; return; }
 
     // 슬롯 목록 파싱
     const slots = [];
@@ -817,6 +820,7 @@ function parseCSV(text) {
     students.push({id:manSid++, studentId, name, grade, pref, times, slots, noSlot:slotCols.length>0&&!slots.length, src:'excel'});
   });
   const warnings = [];
+  if(exampleCnt) warnings.push(`예시 줄 ${exampleCnt}개를 배치에서 뺐어요.`);
   if(oddMarks.size) warnings.push(`알 수 없는 표시는 신청하지 않은 것으로 처리했어요: ${[...oddMarks].map(([v,n])=>`"${v}" ${n}칸`).join(', ')}. 신청한 칸에는 1을 적어주세요.`);
   const noSlot = students.filter(s=>s.noSlot).length;
   if(noSlot) warnings.push(`신청한 타임이 없는 학생 ${noSlot}명은 배치되지 않아요.`);
@@ -1702,7 +1706,7 @@ async function saveSeatSheet(fileName, slotCols, {roomAssign, unassigned}) {
 
   const addSheet = (name, heads, widths, landscape) => {
     const ws = wb.addWorksheet(name, {
-      views:[{state:'frozen', xSplit:3, ySplit:1}],
+      views:[{state:'frozen', xSplit:4, ySplit:1}],
       pageSetup:{orientation:landscape?'landscape':'portrait', paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight:0, printTitlesRow:'1:1'},
     });
     widths.forEach((w,i)=>ws.getColumn(i+1).width=w);
@@ -1729,22 +1733,22 @@ async function saveSeatSheet(fileName, slotCols, {roomAssign, unassigned}) {
   }));
 
   const ws = addSheet('신청현황',
-    [{label:'학번'},{label:'이름'},{label:'선호장소'}, ...slotCols.map(c=>({label:c.label, color:DAY_COLOR[c.label[0]]})), {label:'총 신청 타임수'}],
-    [10,12,13, ...slotCols.map(()=>7), 10], true);
-  const first = ws.getColumn(4).letter, last = ws.getColumn(3+slotCols.length).letter;
+    [{label:'순번'},{label:'학번'},{label:'이름'},{label:'선호장소'}, ...slotCols.map(c=>({label:c.label, color:DAY_COLOR[c.label[0]]})), {label:'총 신청 타임수'}],
+    [6,10,12,13, ...slotCols.map(()=>7), 10], true);
+  const first = ws.getColumn(5).letter, last = ws.getColumn(4+slotCols.length).letter;
   placed.sort(byId).forEach((s,i)=>{
     const seats = slotCols.map(({slot})=>{
       const n = s.slotAssign ? s.slotAssign[slot] : s.slots.includes(slot) ? s.seatNum : null;
       if(n==null) return null;
       return s.pref===s.room ? +n : `${s.room} ${n}`;
     });
-    addRow(ws, [idCell(s.studentId), s.name, s.pref||'', ...seats,
+    addRow(ws, [i+1, idCell(s.studentId), s.name, s.pref||'', ...seats,
       {formula:`COUNTA(${first}${i+2}:${last}${i+2})`, result:seats.filter(v=>v!=null).length}]);
   });
 
   if(left.length) {
-    const ws2 = addSheet('미배정', ['학번','이름','선호장소','총 신청 타임수','사유'].map(label=>({label})), [10,12,13,10,44], false);
-    left.sort(byId).forEach(s=>addRow(ws2, [idCell(s.studentId), s.name, s.pref||'', s.times||0, s.reason||'자리 부족']));
+    const ws2 = addSheet('미배정', ['순번','학번','이름','선호장소','총 신청 타임수','사유'].map(label=>({label})), [6,10,12,13,10,44], false);
+    left.sort(byId).forEach((s,i)=>addRow(ws2, [i+1, idCell(s.studentId), s.name, s.pref||'', s.times||0, s.reason||'자리 부족']));
   }
 
   const blob = new Blob([await wb.xlsx.writeBuffer()], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
@@ -2270,11 +2274,12 @@ function vacReadWorkbook(wb, fileName) {
     // 제목 줄이 위에 있을 수 있으므로 '이름'과 타임 열이 함께 있는 줄을 헤더로 본다
     let head = null;
     for(let r=range.s.r; r<=Math.min(range.e.r, range.s.r+15) && !head; r++) {
-      const h = {row:r, slots:[], name:-1, grade:-1, pref:-1, id:-1};
+      const h = {row:r, slots:[], seq:-1, name:-1, grade:-1, pref:-1, id:-1};
       for(let c=range.s.c; c<=range.e.c; c++) {
         const t = textAt(r,c).replace(/\s/g,'');
         const m = t.match(/^([월화수목금])(?:요일)?[-_·]?(오전|오후|야간)[-_·]?([12])/);
         if(m) h.slots.push({c, slot:`${m[1]}-${m[2]}${m[3]}`});
+        else if(h.seq<0 && t==='순번') h.seq = c;
         else if(h.name<0 && /이름|성명/.test(t)) h.name = c;
         else if(h.grade<0 && t.includes('학년')) h.grade = c;
         else if(h.pref<0 && t.includes('선호')) h.pref = c;
@@ -2295,7 +2300,7 @@ function vacReadWorkbook(wb, fileName) {
         else if(!VAC_NO.has(v)) oddMarks.set(v, (oddMarks.get(v)||0)+1);
       });
       const yellow = vacIsYellow(cellAt(r,head.name)) || (head.id>=0 && vacIsYellow(cellAt(r,head.id)));
-      rows.push({studentId:textAt(r,head.id), name, grade:vacParseGrade(textAt(r,head.grade)) || gradeFromId(textAt(r,head.id)),
+      rows.push({example:/예시/.test(textAt(r,head.seq)+textAt(r,head.id)+name), studentId:textAt(r,head.id), name, grade:vacParseGrade(textAt(r,head.grade)) || gradeFromId(textAt(r,head.id)),
         pref:vacParsePref(textAt(r,head.pref)), slots, times:slots.length, yellow, note:'', include:true, src:'excel'});
     }
     if(!rows.length) return;
@@ -2305,7 +2310,7 @@ function vacReadWorkbook(wb, fileName) {
     const yellowIsExample = yellowCnt>0 && (yellowCnt<=rows.length/2 || rows.length===1);
     if(yellowCnt && !yellowIsExample) warnings.push(`"${sheetName}" 시트는 노란색 줄이 절반을 넘어 예시로 보지 않았어요. 예시 줄이 있으면 체크를 해제해주세요.`);
     rows.forEach(s=>{
-      if((s.yellow && yellowIsExample) || /예시/.test(s.name+s.studentId)) { s.note='예시'; s.include=false; }
+      if((s.yellow && yellowIsExample) || s.example) { s.note='예시'; s.include=false; }
     });
     const missing = VAC_SLOTS.filter(sl=>!head.slots.some(x=>x.slot===sl));
     missingSlots = missingSlots.concat(missing);
